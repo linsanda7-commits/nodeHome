@@ -1,4 +1,4 @@
-// routes/productRoutes.js
+// routes/customerOrderByItemRoutes.js
 const express = require('express');
 const router = express.Router();
 //const productController = require('../controllers/customerOrderByItemController');
