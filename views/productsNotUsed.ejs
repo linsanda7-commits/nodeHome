@@ -1,0 +1,15 @@
+// views/productsNotUsed.ejs
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Products Not Used</title>
+</head>
+<body>
+    <h1>Products Not Used</h1>
+    <ul>
+        <% products.forEach(product => { %>
+            <li><%= product.po2_id %></li>
+        <% }); %>
+    </ul>
+</body>
+</html>

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Attendance test form</title>
+    <style>
+        table {
+            width: 50%;
+            border-collapse: collapse;
+            margin: 20px auto;
+        }
+        th, td {
+            border: 1px solid black;
+            padding: 8px;
+            text-align: left;
+        }
+    </style>
+</head>
+<body>
+    <h1>User List test</h1>
+
+    <table>
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Username</th>
+            </tr>
+        </thead>
+        <tbody id="user-table-body">
+        </tbody>
+    </table>
+
+    <script>
+        async function fetchAndPopulateTable() {
+            try {
+                const response = await fetch('/api/users');
+
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+
+                const users = await response.json();
+                console.log("Debug: Users data from API:", users); // Add this line
+                populateTable(users);
+            } catch (error) {
+                console.error("Error fetching users:", error);
+                document.getElementById('user-table-body').innerHTML = '<tr><td colspan="2">Error loading data.</td></tr>';
+            }
+        }
+
+        function populateTable(users) {
+            console.log("Debug: populateTable called with:", users); //add this line.
+            const tableBody = document.getElementById('user-table-body');
+            tableBody.innerHTML = '';
+
+            users.forEach(user => {
+                const row = document.createElement('tr');
+                const idCell = document.createElement('td');
+                const usernameCell = document.createElement('td');
+
+                idCell.textContent = user.id;
+                usernameCell.textContent = user.name;
+
+                row.appendChild(idCell);
+                row.appendChild(usernameCell);
+                tableBody.appendChild(row);
+            });
+        }
+
+        fetchAndPopulateTable();
+    </script>
+</body>
+</html>

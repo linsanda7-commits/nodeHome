@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Daily Loading Details</title>
+    <style>
+	.nav { display: flex; gap: 10px; margin-bottom: 10px; }
+	.nav button {
+	    padding: 8px 15px;
+	    border: none;
+	    background: #007BFF;
+	    color: white;
+	    cursor: pointer;
+	    font-size: 16px; /* Set text size to 14px */
+	}
+        /* ... (previous styles) ... */
+    .edit-button {
+            padding: 5px 10px;
+            cursor: pointer;
+        }
+        
+    body {
+      font-size: 18px; /* Increased base font size */
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    th, td {
+      border: 1px solid black;
+      padding: 8px;
+      text-align: center;
+    }
+    td { /* Specifically targeting table data cells */
+      font-size: 22px; /* Increased font size for data cells */
+    }
+    th {
+      background-color: #f2f2f2;
+    }
+        .delivery-row {
+        background-color: yellow; /* Background color for delivery rows */
+    }
+
+    .cargo-table td {
+        background-color: lightblue; /* Background color for cargo item rows */
+    }
+    .cargo-table th {
+        background-color: #d9d9d9; /* Slightly darker background for cargo table header */
+    }
+    #datePicker {
+        width: 200px; /* Increased width */
+        height: 3em;
+        font-size: 1.5em;
+    }
+    button {
+        padding: 10px 20px;
+        font-size: 1.2em;
+    }
+    .cargo-items {
+        display: none; /* Hide cargo items by default */
+    }
+    </style>
+</head>
+<body>
+	<div class="menu-container">
+	    <div class="nav">
+            <button onclick="window.location.href='/menu'">Menu</button>
+            <button onclick="window.location.href='/delivery'">New Delivery</button>
+        </div>
+	</div>
+
+    <h1>Daily Loading Details</h1>
+
+    <label for="datePicker">Select Date:</label>
+    <input type="date" id="datePicker" name="date" value="<%= currentDate %>">
+    <button onclick="loadDeliveriesByDate()">Load</button>
+
+    <table id="deliveriesTable">
+        <thead>
+            <tr>
+                <th>Delivery ID</th>
+                <th>Truck</th>
+                <th>Start Time</th>
+                <th>End Time</th>
+                <th>Status</th>
+                <th>Last Updated</th>
+                <th>Total Weight (kg)</th>
+                <th>Action</th> </tr>
+        </thead>
+        <tbody>
+            <% if (deliveriesWithItems && deliveriesWithItems.length > 0) { %>
+                <% deliveriesWithItems.forEach(deliveryEntry => { %>
+                    <tr class="delivery-row status-<%= deliveryEntry.delivery.DeliveryStatus %>">
+                        <td onclick="toggleCargo('<%= deliveryEntry.delivery.DeliveryID %>')"><%= deliveryEntry.delivery.DeliveryID %></td>
+                        <td onclick="toggleCargo('<%= deliveryEntry.delivery.DeliveryID %>')"><%= deliveryEntry.delivery.TruckNumber %></td>
+                        <td onclick="toggleCargo('<%= deliveryEntry.delivery.DeliveryID %>')"><%= new Date(deliveryEntry.delivery.StartTime).toLocaleString('en-GB', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) %></td>
+                        <td onclick="toggleCargo('<%= deliveryEntry.delivery.DeliveryID %>')"><%= deliveryEntry.delivery.EndTime ? new Date(deliveryEntry.delivery.EndTime).toLocaleString('en-GB', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) : 'Not Completed' %></td>
+                        <td onclick="toggleCargo('<%= deliveryEntry.delivery.DeliveryID %>')"><%= deliveryEntry.delivery.DeliveryStatus %></td>
+                        <td onclick="toggleCargo('<%= deliveryEntry.delivery.DeliveryID %>')"><%= new Date(deliveryEntry.delivery.UpdatedAt).toLocaleString('en-GB', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) %></td>
+                        <td onclick="toggleCargo('<%= deliveryEntry.delivery.DeliveryID %>')"><%= deliveryEntry.delivery.TotalLoadedWeightKG %></td>
+                        <td onclick="toggleCargo('<%= deliveryEntry.delivery.DeliveryID %>')">
+                            <%= deliveryEntry.delivery.UpdatedAt ? new Date(deliveryEntry.delivery.UpdatedAt).toLocaleString('en-GB', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) : 'N/A' %>
+                        </td>
+                        <td>
+                            <button class="edit-button" onclick="window.location.href='/delivery/edit/<%= deliveryEntry.delivery.DeliveryID %>'">Edit</button>
+                        </td>
+                    </tr>
+                    <tr class="cargo-items" id="cargo-<%= deliveryEntry.delivery.DeliveryID %>">
+                        <td colspan="6"> <h4>Cargo Items:</h4>
+                            <% if (deliveryEntry.items && deliveryEntry.items.length > 0) { %>
+                                <table class="cargo-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Invoice</th>
+                                            <th>Partner</th>
+                                            <th>Weight (kg)</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <% deliveryEntry.items.forEach(item => { %>
+                                            <tr>
+                                                <td><%= item.invoice_num %></td>
+                                                <td><%= item.partner %></td>
+                                                <td><%= item.WeightKG %></td>
+                                            </tr>
+                                        <% }); %>
+                                    </tbody>
+                                </table>
+                            <% } else { %>
+                                <p>No cargo items for this delivery.</p>
+                            <% } %>
+                        </td>
+                    </tr>
+                <% }); %>
+            <% } else { %>
+                <tr><td colspan="6">No deliveries found for the selected date.</td></tr> <% } %>
+        </tbody>
+    </table>
+
+    <script>
+        function toggleCargo(deliveryId) {
+            const cargoRow = document.getElementById(`cargo-${deliveryId}`);
+            cargoRow.style.display = cargoRow.style.display === 'none' ? 'table-row' : 'none';
+        }
+
+        function loadDeliveriesByDate() {
+            const datePicker = document.getElementById('datePicker');
+            const selectedDate = datePicker.value;
+            window.location.href = `/delivery/daily?date=${selectedDate}`;
+        }
+    </script>
+</body>
+</html>

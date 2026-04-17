@@ -1,0 +1,20 @@
+//routes/index.js
+const express = require('express');
+const router = express.Router();
+
+// Import your authentication middleware
+const { isAuthenticated } = require('../middleware/authMiddleware');
+// --- Public Routes (no authentication required) ---
+router.use('/', require('./authRoutes'));// This typically includes /login, /authenticate
+
+router.use('/attendance', isAuthenticated, require('./attendanceRoutes1'));
+router.use('/delivery', isAuthenticated,require('./delivery.routes'));
+router.use('/', require('./customerOrderRoutes'));
+router.use('/', require('./productRoutes'));
+router.use('/', require('./customerOrderByItemRoutes'));
+router.use('/', require('./customerOrderProductionStatusRoutes'));
+router.use('/', require('./customerOrderInventoryStatusRoutes'));
+router.use('/', require('./customerOrderFulfillmentRoutes'));
+router.use('/', require('./stockRoutes'));
+
+module.exports = router;

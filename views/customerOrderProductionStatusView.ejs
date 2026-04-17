@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Customer Order Production Status</title>
+    <style>
+        body {
+            font-family: sans-serif;
+        }
+        .partner-group {
+            margin-bottom: 20px;
+            border: 1px solid #ccc;
+            padding: 15px;
+            border-radius: 5px;
+        }
+        .partner-id {
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 8px;
+            text-align: left;
+        }
+        th {
+            background-color: #f2f2f2;
+        }
+        .number-right {
+            text-align: right;
+        }
+        .pending {
+			    background-color: #fff3cd; /* light yellow */
+		}
+		.complete {
+    			background-color: #d4edda; /* light green */
+		}
+    </style>
+</head>
+<body>
+    <h1>Customer Order Production Status</h1>
+
+    <% if (ordersByPartner && Object.keys(ordersByPartner).length > 0) { %>
+        <% for (const partnerId in ordersByPartner) { %>
+            <div class="partner-group">
+                <h2 class="partner-id">Partner ID: <%= partnerId %></h2>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Product ID</th>
+                            <th>Product Name</th>
+                            <th>Quantity</th>
+        					<th>Produced Qty</th>
+        					<th>Pending Qty</th>
+        					<th>Valid</th>
+                            <th>Order Date</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <% ordersByPartner[partnerId].forEach(order => { 
+		                        const pendingQty =  Number(order.qty) - Number(order.produced_qty);
+		                        const rowClass = pendingQty > 0 ? 'pending' : 'complete';
+                        %>
+                            <tr class="<%= rowClass %>">
+                                <td><%= order.product_id %></td>
+                                <td><%= order.product_name %></td>
+                                <td class="number-right"><%= Math.round(order.qty) %></td>
+                                <td class="number-right"><%= order.produced_qty %></td>
+                                <td class="number-right"><%= pendingQty %></td>
+                                <td><%= order.valid %></td>
+                                <td><%= order.order_date ? new Date(order.order_date).toLocaleDateString() : '' %></td>
+                            </tr>
+                        <% }); %>
+                    </tbody>
+                </table>
+            </div>
+        <% } %>
+    <% } else { %>
+        <p>No orders found.</p>
+    <% } %>
+
+</body>
+</html>

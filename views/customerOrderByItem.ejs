@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Customer Orders By Item</title>
+    <style>
+    	 .menu-container {
+	        width: 100%;
+	        padding: 5px;
+	    }
+       	.nav { display: flex; 
+       		gap: 10px; 
+       		margin-bottom: 3px; 
+       		cursor:pointer;
+       		font-size: 24px; /* Table font size */
+       	}
+       	h1 {
+		    margin-top: 2px; /* Reduce the top margin of the h1 */
+		    margin-bottom: 2px; /* Adjust the bottom margin of the h1 as needed */
+		}
+        .product-group {
+            display: grid;
+            grid-template-columns: 1fr; /* Single column for the table and heading */
+            margin-bottom: 20px; /* Add some spacing between groups */
+            border: 1px solid #ccc; /* Optional: Add a border for visual separation */
+            padding: 15px; /* Optional: Add some padding inside the group */
+        }
+
+        .total-quantity {
+            font-weight: bold;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 22px; /* Table font size */
+        }
+
+        th, td {
+            border: 1px solid #ddd;
+            padding: 8px;
+            text-align: left;
+        }
+
+        th {
+            background-color: #f2f2f2;
+        }
+
+        td.quantity {
+            text-align: right; /* Right-align the quantity column */
+            
+        }
+    </style>
+</head>
+<body>
+	<div class="menu-container">
+	    <div class="nav">
+	    	<p>
+			  <a href="/dashboard">File</a> / 
+			  <a href="/customerOrders">Customer Order</a> / 
+		    <span class="current-page">Cutomer Order by Item</span>
+			</p>
+        </div>
+	</div>
+
+    <h1>Customer Orders Grouped by Item</h1>
+
+    <% if (groupedProducts && Object.keys(groupedProducts).length > 0) { %>
+        <% for (const productId in groupedProducts) { %>
+            <div class="product-group">
+                <h2>Product ID: <%= productId %></h2>
+                <p class="total-quantity"><strong>Total Quantity:</strong> <%= groupedProducts[productId].totalQuantity %></p>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Partner ID</th>
+                            <th>Product Name</th>
+                            <th>Quantity</th>
+                            <th>Order Date</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <% groupedProducts[productId].items.forEach(product => { %>
+                            <tr>
+                                <td><%= product.partner_id %></td>
+                                <td><%= product.product_name %></td>
+                                <td class="quantity"><%= Math.round(product.qty) %></td> <td><%= product.order_date %></td>
+                            </tr>
+                        <% }); %>
+                    </tbody>
+                </table>
+            </div>
+            <hr style="display:none;"> <% } %>
+    <% } else { %>
+        <p>No products found.</p>
+    <% } %>
+</body>
+</html>

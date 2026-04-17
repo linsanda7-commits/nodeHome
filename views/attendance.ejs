@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Attendance</title>
+    <style>
+        body {
+            background-color: #f0f0f0; /* Light grey background for the entire page */
+        }
+	    .menu-container {
+	        width: 100%;
+	        padding: 20px;
+	    }
+       	.nav { display: flex; gap: 10px; margin-bottom: 10px; }
+       	.nav button {
+			    padding: 8px 15px;
+			    border: none;
+			    background: #007BFF;
+			    color: white;
+			    cursor: pointer;
+			    font-size: 16px; /* Set text size to 14px */
+		}
+
+        
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 20px auto;
+        }
+        th, td {
+            border: 1px solid black;
+            padding: 8px;
+            text-align: left;
+        }
+        th:first-child, td:first-child {
+            width: auto; /* Adjust Employee Name column width */
+            white-space: nowrap; /* Prevent wrapping */
+        }
+        
+        .present {
+            background-color: green;
+            color: white;
+        }
+        .absent {
+            background-color: yellow;
+            color: black;
+        }
+        .outbound {
+            background-color: blue;
+            color: white;
+        }
+
+        
+                /* Modal styles */
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.5);
+        }
+        .modal-content {
+            background-color: white;
+            margin: 10% auto;
+            padding: 20px;
+            border: 1px solid #888;
+            width: 300px;
+            text-align: center;
+        }
+        .close {
+            color: red;
+            float: right;
+            font-size: 24px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+	<div class="menu-container">
+	    <div class="nav">
+            <button onclick="window.location.href='/menu'">Menu</button>
+            <button onclick="window.location.href='/customerOrders'">Customer Order</button>
+	        <button>Purchase</button>
+            <button onclick="window.location.href='/attendance'">Attendance</button>	    
+        </div>
+	</div>
+
+    <h1>Employee Attendance</h1>
+
+    <% if (typeof username !== 'undefined' && username) { %>
+        <p>Welcome, <strong><%= username %></strong>!</p>
+    <% } %>
+    
+    <label for="monthPicker">Select Month:</label>
+    <input type="month" id="monthPicker">
+    <button onclick="loadAttendance()">Show Attendance</button>
+    
+    <table>
+        <thead>
+            <tr id="headerRow">
+                <th>Employee Name</th>
+            </tr>
+        </thead>
+        <tbody id="attendanceTableBody">
+        </tbody>
+    </table>
+    
+        <!-- Modal for entering attendance -->
+    <div id="attendanceModal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="closeModal()">&times;</span>
+            <h2>Enter Attendance</h2>
+            <p id="modalEmployeeName"></p>
+            
+            <label for="attendanceDay">Select Day:</label>
+			<select id="attendanceDay"></select>
+            
+            <label for="attendanceStatus">Status:</label>
+            <select id="attendanceStatus">
+                <option value="P">Present</option>
+                <option value="A">Absent</option>
+                <option value="O">Outbound</option>
+            </select>
+            <button onclick="saveAttendance()">Save</button>
+        </div>
+    </div>
+    
+    
+    <script>
+        let selectedEmployeeId = null;
+        let selectedDate = null;
+
+        async function loadAttendance() {
+            const selectedMonth = document.getElementById('monthPicker').value;
+            console.log("Loading attendance for:", selectedMonth);
+            
+//            const response = await fetch(`/api/attendance-data?month=${selectedMonth}`);14-5-2025 updated
+            const response = await fetch(`/attendance/api/attendance-data?month=${selectedMonth}`);
+            const attendanceData = await response.json();
+
+            const tableBody = document.getElementById('attendanceTableBody');
+            const headerRow = document.getElementById('headerRow');
+
+            tableBody.innerHTML = ''; // Clear previous data
+            headerRow.innerHTML = '<th>Employee Name</th>'; // Reset header
+
+            // Determine the number of days in the selected month
+            const [year, month] = selectedMonth.split('-');
+            const daysInMonth = new Date(year, month, 0).getDate();
+
+            // Add date headers dynamically
+            for (let i = 1; i <= daysInMonth; i++) {
+                headerRow.innerHTML += `<th>${i}</th>`;
+            }
+
+            // Populate attendance table
+            attendanceData.forEach(employee => {
+                const row = tableBody.insertRow();
+                const nameCell = row.insertCell();
+                nameCell.textContent = employee.name;
+
+                nameCell.style.cursor = "pointer";
+                nameCell.addEventListener('click', () => openModal(employee.id, employee.name));//click will open modal
+
+                for (let i = 1; i <= daysInMonth; i++) {
+                    const attendanceCell = row.insertCell();
+                    const status = employee.attendance[i] || '-'; // Default to absent
+                    
+                // Apply correct class based on status
+                    if (status === 'P') {
+                        attendanceCell.classList.add('present');
+                    } else if (status === 'A') {
+                        attendanceCell.classList.add('absent');
+                    } else if (status === 'O') {
+                        attendanceCell.classList.add('outbound'); // New class for "O"
+                    }
+
+                    attendanceCell.textContent = status;
+                }
+            });
+        }
+        
+        function openModal(employeeId, employeeName) {
+            selectedEmployeeId = employeeId;
+            document.getElementById('modalEmployeeName').textContent = employeeName;
+            document.getElementById('attendanceModal').style.display = "block";
+
+            // Get the currently selected month
+            const selectedMonth = document.getElementById('monthPicker').value;
+            const [year, month] = selectedMonth.split('-');
+            const daysInMonth = new Date(year, month, 0).getDate();
+
+            // Get today's date
+            const today = new Date();
+            const currentDay = today.getDate(); // Get current day (1-31)
+
+            // Populate the day selection dropdown
+            const daySelect = document.getElementById('attendanceDay');
+            daySelect.innerHTML = ''; // Clear previous options
+
+            for (let i = 1; i <= daysInMonth; i++) {
+                const option = document.createElement("option");
+                option.value = i;
+                option.textContent = i;
+
+                // Set default selection to today's date
+                if (i === currentDay) {
+                    option.selected = true;
+                }
+
+                daySelect.appendChild(option);
+            }
+            // Populate the day selection dropdown -- date is not selected
+            //const daySelect = document.getElementById('attendanceDay');
+            //daySelect.innerHTML = ''; // Clear previous options
+            //for (let i = 1; i <= daysInMonth; i++) {
+            //    daySelect.innerHTML += `<option value="${i}">${i}</option>`;
+            //}
+
+        }
+
+        function closeModal() {
+            document.getElementById('attendanceModal').style.display = "none";
+        }
+
+        async function saveAttendance() {
+            const selectedMonth = document.getElementById('monthPicker').value;
+            const selectedDay = document.getElementById('attendanceDay').value;
+            const status = document.getElementById('attendanceStatus').value;
+
+            const fullDate = `${selectedMonth}-${selectedDay.padStart(2, '0')}`; // YYYY-MM-DD format
+
+//            await fetch('/api/update-attendance', { 14-5-2025 updated 1 line below with this
+            await fetch('/attendance/api/update-attendance', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ employeeId: selectedEmployeeId, date: fullDate, status })
+            });
+            closeModal();
+            loadAttendance();
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const today = new Date();
+            const year = today.getFullYear();
+            const month = (today.getMonth() + 1).toString().padStart(2, '0');
+            document.getElementById('monthPicker').value = `${year}-${month}`;
+            loadAttendance();
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,76 @@
+<!--views/orderSummary.ejs (Same as before)-->
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Order Summary</title>
+  <style>
+      body {
+      font-size: 18px; /* Increased base font size */
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    th, td {
+      border: 1px solid black;
+      padding: 8px;
+      text-align: center;
+    }
+    td { /* Specifically targeting table data cells */
+      font-size: 22px; /* Increased font size for data cells */
+    }
+    th {
+      background-color: #f2f2f2;
+    }
+    
+    .header-container {
+      padding-top: 30px; /* Adjust this value as needed */
+    }
+  </style></head>
+<body>
+  <div class="header-container">
+    <%- include('menu') %>
+    <h1>Order Summary</h1>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Partner ID</th>
+        <th>Total Ton</th>
+        <th>Products</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% partnerSummary.forEach(partner => { %>
+        <tr>
+          <td><%= partner.partnerId %></td>
+          <td><%= partner.totalTon.toFixed(2) %></td>
+          <td>
+            <table>
+              <thead>
+                <tr>
+                  <th>Product Name</th>
+                  <th>Qty</th>
+                  <th>Ton</th>
+                  <th>Order Date</th> <!-- New Column -->
+                </tr>
+              </thead>
+              <tbody>
+                <% partner.products.forEach(product => { %>
+                  <tr>
+                    <td><%= product.productName %></td>
+                    <td><%= product.qty %></td>
+                    <td><%= product.ton.toFixed(2) %></td>
+                    <td><%= new Date(product.orderDate).toLocaleDateString() %></td> <!-- Format date -->
+                  </tr>
+                <% }); %>
+              </tbody>
+            </table>
+          </td>
+        </tr>
+      <% }); %>
+    </tbody>
+  </table>
+</body>
+</html>

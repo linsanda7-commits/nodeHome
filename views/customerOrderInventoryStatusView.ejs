@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Order and Inventory Status</title>
+</head>
+<body>
+  <h1>Order and Inventory Status</h1>
+  <table>
+    <thead>
+      <tr>
+        <th>Product ID</th>
+        <th>Order Quantity</th>
+        <th>Total Inventory Change</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% if (orders.length > 0) { %>
+        <% orders.forEach(item => { %>
+          <tr>
+            <td><%= item.product_id %></td>
+            <td><%= item.order_qty %></td>
+            <td><%= item.total_inventory_change %></td>
+          </tr>
+        <% }); %>
+      <% } else { %>
+        <tr><td colspan="3">No data available.</td></tr>
+      <% } %>
+    </tbody>
+  </table>
+</body>
+</html>

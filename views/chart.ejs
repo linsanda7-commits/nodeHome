@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title><%= symbol %> Stock Chart</title>
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+    <script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
+<style>
+		.nav { display: flex; gap: 10px; margin-bottom: 10px; }
+		.nav button {
+		    padding: 8px 15px;
+		    border: none;
+		    background: #007BFF;
+		    color: white;
+		    cursor: pointer;
+		    font-size: 16px; /* Set text size to 14px */
+		}
+
+
+        body {
+            font-family: Arial, sans-serif;
+            padding: 10px;
+            margin: 0;
+        }
+
+        h1 {
+            font-size: 1.5rem;
+            text-align: center;
+        }
+
+        form {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            justify-content: center;
+            margin-bottom: 15px;
+        }
+
+        label {
+            display: flex;
+            flex-direction: column;
+            font-size: 0.9rem;
+            min-width: 120px;
+        }
+
+        input[type="text"],
+        input[type="date"] {
+            padding: 6px;
+            font-size: 1rem;
+            width: 100%;
+            box-sizing: border-box;
+        }
+
+        button {
+            padding: 8px 16px;
+            font-size: 1rem;
+            background-color: #007BFF;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+
+        #chart {
+            width: 100%;
+            max-width: 1000px;
+            margin: 0 auto;
+        }
+    </style>
+</head>
+<body>
+	<div class="menu-container">
+	    <div class="nav">
+            <button onclick="window.location.href='/menu'">Menu</button>
+            <button onclick="window.location.href='/chart'">Candle</button>
+            <button onclick="window.location.href='/lineChart'">Line</button>
+            <button onclick="window.location.href='/chart_form'">Data</button>
+        </div>
+  	</div>
+    <h1><%= symbol %> Stock Price Chart</h1>
+
+    <form method="get" action="/chart">
+        <label>Symbol:
+            <input type="text" name="symbol" value="<%= symbol %>">
+        </label>
+        <label>Start Date:
+            <input type="date" name="start" value="<%= start %>">
+        </label>
+        <label>End Date:
+            <input type="date" name="end" value="<%= end %>">
+        </label>
+        <button type="submit">Show</button>
+    </form>
+
+    <div id="chart" style="max-width: 1000px; height: 500px;"></div>
+
+    <script>
+        const options = {
+            chart: {
+                type: 'candlestick',
+                height: 500
+            },
+            series: [{
+                name: '<%= symbol %>',
+                data: <%- candleData %>
+            }],
+            xaxis: {
+                type: 'datetime'
+            },
+            title: {
+                text: '<%= symbol %> Price Chart',
+                align: 'center'
+            }
+        };
+
+        const chart = new ApexCharts(document.querySelector("#chart"), options);
+        chart.render();
+    </script>
+</body>
+</html>

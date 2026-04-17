@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Loading Details</title>
+  <style>
+	.nav { display: flex; gap: 10px; margin-bottom: 10px; }
+	.nav button {
+	    padding: 8px 15px;
+	    border: none;
+	    background: #007BFF;
+	    color: white;
+	    cursor: pointer;
+	    font-size: 16px; /* Set text size to 14px */
+	}
+  
+    body {
+      font-size: 18px; /* Increased base font size */
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    th, td {
+      border: 1px solid black;
+      padding: 8px;
+      text-align: center;
+    }
+    td { /* Specifically targeting table data cells */
+      font-size: 22px; /* Increased font size for data cells */
+    }
+    th {
+      background-color: #f2f2f2;
+    }
+      </style>
+</head>
+<body>
+	<div class="menu-container">
+	    <div class="nav">
+            <button onclick="window.location.href='/menu'">Menu</button>
+            <button onclick="window.location.href='/delivery/daily'">Delivery Overview</button>
+            <button onclick="window.location.href='/delivery'">New Delivery</button>
+        </div>
+	</div>
+
+    <h1>Loading Details</h1>
+
+    <% if (delivery) { %>
+        <p><strong>Truck:</strong> <%= delivery.TruckID %></p>
+        <p><strong>Start Time:</strong> <%= new Date(delivery.StartTime).toLocaleString() %></p>
+        <p><strong>End Time:</strong> <%= delivery.EndTime ? new Date(delivery.EndTime).toLocaleString() : 'Not Completed' %></p>
+        <p><strong>Total Loaded Weight (kg):</strong> <%= delivery.TotalLoadedWeightKG %></p>
+
+        <h2>Cargo Items:</h2>
+        <% if (items && items.length > 0) { %>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Invoice</th>
+                        <th>Partner</th>
+                        <th>Weight (kg)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <% items.forEach(item => { %>
+                        <tr>
+                            <td><%= item.invoice_num %></td>
+                            <td><%= item.partner %></td>
+                            <td><%= item.WeightKG %></td>
+                        </tr>
+                    <% }); %>
+                </tbody>
+            </table>
+        <% } else { %>
+            <p>No cargo items added to this loading.</p>
+        <% } %>
+
+        <p><a href="/delivery">Create New Loading</a></p>
+
+    <% } else { %>
+        <p>Loading details not found.</p>
+    <% } %>
+</body>
+</html>

@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding-top: 80px; /* Prevent content from being hidden under fixed bars */
+        }
+        .status-bar {
+            background-color: #007BFF; /* Blue background */
+            color: white; /* White text */
+            padding: 10px 20px; /* Add some padding */
+            position: fixed; /* Fix the status bar to the top */
+            top: 0;
+            width: 100%; /* Make it span the entire width */
+            z-index: 1000; /* Ensure it's above other elements */
+            display: flex; /* Make it a flex container */
+            justify-content: space-between; /* Distribute content left and right */
+            align-items: center; /* Align items vertically */
+            font-weight: bold;
+        }
+        .menu-container {
+            width: 100%;
+            background: #f8f9fa; /* Light gray background */
+            padding: 10px 0;
+            position: fixed; /* Fix the menu just below the status bar */
+            top: 10px; /* Push it below the status bar */
+            left: 0;
+            z-index: 999; /* Slightly lower than status bar */
+            border-bottom: 1px solid #ccc;
+        }
+        .menu-container {
+            width: 80%;
+            margin: 40px 10% 20px 10%; /* Corrected margin */
+            border: 1px solid #ccc;
+            padding: 20px;
+        }
+        .nav { display: flex;
+        	 flex-wrap: wrap;
+        	 gap: 10px;
+        	margin-bottom: 10px; }
+        .nav button {
+            padding: 8px 15px;
+            border: none;
+            background: #007BFF;
+            color: white;
+            cursor: pointer;
+            font-size: 16px; /* Set text size to 14px */
+        }
+        .welcome-message {
+            font-size: 16px;
+            margin-left: auto; /* Push it to the right */
+        }
+    </style>
+    <title>Menu</title>
+    <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+    <div class="status-bar">
+        <span>Status Bar - Information</span>
+        <span id="usernameDisplay" class="welcome-message">
+            <% if (typeof username !== 'undefined' && username) { %>
+                <%= username %>
+            <% } else { %>
+                <% } %>
+        </span>
+    </div>
+    <div class="menu-container">
+        <div class="nav">
+            <button>File</button>
+            <button onclick="window.location.href='/customerOrders'">Customer Order</button>
+            <button onclick="window.location.href='/product'">Coil list</button>
+            <button onclick="window.location.href='/fulfillments'">Fulfillments</button>
+            <button onclick="window.location.href='/chart'">chart</button>
+            <button onclick="window.location.href='/delivery'">Delivery</button>
+            <button onclick="window.location.href='/customerOrderByItem'">Customer order by item</button>
+            <button onclick="window.location.href='/attendance'">Attendance</button>
+        </div>
+    </div>
+    <script>
+        // With EJS, the username is rendered directly by the server.
+        // The previous client-side fetch for /api/username is no longer necessary here.
+        // The check for urlParams.get('username') is also no longer needed.
+    </script>
+</body>
+</html>

@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title><%= symbol %> High/Low Line Chart</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
+    <style>
+        body {
+            font-family: 'Inter', Arial, sans-serif; /* Using Inter font */
+            padding: 10px;
+            background-color: #f4f7f6;
+            color: #333;
+        }
+
+        .nav {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        .nav button, button[type="submit"] {
+            padding: 10px 20px;
+            border: none;
+            background: linear-gradient(145deg, #007BFF, #0056b3);
+            color: white;
+            cursor: pointer;
+            font-size: 16px;
+            border-radius: 8px; /* Rounded corners */
+            box-shadow: 3px 3px 6px #b8b8b8, -3px -3px 6px #ffffff; /* Soft shadow */
+            transition: all 0.3s ease;
+        }
+
+        .nav button:hover, button[type="submit"]:hover {
+            background: linear-gradient(145deg, #0056b3, #007BFF);
+            box-shadow: inset 2px 2px 5px #b8b8b8, inset -2px -2px 5px #ffffff;
+        }
+
+        form {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+            justify-content: center;
+            margin-bottom: 25px;
+            padding: 15px;
+            background-color: #ffffff;
+            border-radius: 12px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+
+        label {
+            display: flex;
+            flex-direction: column;
+            font-size: 0.95rem;
+            color: #555;
+        }
+
+        input[type="text"],
+        input[type="date"] {
+            padding: 8px;
+            font-size: 1rem;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            margin-top: 5px;
+            transition: border-color 0.3s ease;
+        }
+
+        input[type="text"]:focus,
+        input[type="date"]:focus {
+            border-color: #007BFF;
+            outline: none;
+        }
+
+        h1 {
+            text-align: center;
+            color: #2c3e50;
+            margin-bottom: 25px;
+            font-size: 1.8rem;
+        }
+
+        #chart {
+            max-width: 1000px;
+            margin: auto;
+            background-color: #ffffff;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+        
+        /* Mobile styling */
+        @media screen and (max-width: 600px) {
+            .non-mobile-content {
+                display: none;
+            }
+
+            .mobile-toggle {
+                display: block;
+                text-align: center;
+                margin-bottom: 20px;
+            }
+
+            .mobile-title {
+                display: block;
+                text-align: center;
+                font-size: 1.5rem;
+                margin-bottom: 15px;
+                font-weight: bold;
+                color: #2c3e50;
+            }
+
+            form {
+                flex-direction: column;
+                align-items: stretch;
+            }
+
+            label {
+                width: 100%;
+            }
+        }
+
+        .mobile-title {
+            display: none;
+        }
+
+        /* Ensure rounded corners on all elements */
+        div, button, input, form, #chart {
+            border-radius: 8px;
+        }
+    </style>
+</head>
+<body>
+    <div class="mobile-title"><%= symbol %> Chart</div>
+
+    <div class="mobile-toggle">
+        <button id="toggle-options-btn" onclick="toggleOptions()">Show Options</button>
+    </div>
+    <div class="non-mobile-content" id="options-section">
+        <div class="menu-container">
+            <div class="nav">
+                <button onclick="window.location.href='/menu'">Menu</button>
+                <button onclick="window.location.href='/chart'">Candle</button>
+                <button onclick="window.location.href='/lineChart'">Line</button>
+                <button onclick="window.location.href='/chart_form'">Data</button>
+            </div>
+        </div>
+
+        <h1><%= symbol %> High/Low Price Line Chart with Trend</h1>
+
+        <form method="get" action="/lineChart">
+            <label>Symbol:
+                <input type="text" name="symbol" value="<%= symbol %>">
+            </label>
+            <label>Start Date:
+                <input type="date" name="start" value="<%= start %>">
+            </label>
+            <label>End Date:
+                <input type="date" name="end" value="<%= end %>">
+            </label>
+            <button type="submit">Show</button>
+        </form>
+    </div>
+
+    <div id="chart"></div>
+
+    <script>
+        // Parse the data from EJS
+        const highLineData = <%- highLine %>;
+        const lowLineData = <%- lowLine %>;
+        const trendSeriesData = <%- trendSeries %>; // New: Trend lines from the controller
+
+        // Create the categories array for the X-axis from the timestamps
+        const categories = highLineData.map(row => {
+            return new Date(row.x).toLocaleDateString('en-US', {
+                year: 'numeric',
+                month: 'short',
+                day: 'numeric'
+            });
+        });
+
+        // Prepare the series data for ApexCharts' 'category' type X-axis.
+        const processedHighLine = highLineData.map(row => row.y);
+        const processedLowLine = lowLineData.map(row => row.y);
+
+        // Initialize the series array with high and low lines
+        const chartSeries = [
+            {
+                name: 'High',
+                data: processedHighLine,
+                color: '#FF0000'
+            },
+            {
+                name: 'Low',
+                data: processedLowLine,
+                color: '#0000FF'
+            }
+        ];
+
+        // Add dynamically loaded trend lines to the series
+        trendSeriesData.forEach(trend => {
+            // For 'category' type, we need to map the trend's x-values (timestamps)
+            // to the corresponding category index, and use the y-values.
+            // This assumes trend.data also has {x: timestamp, y: value} format
+            // and its timestamps align with the main highLineData timestamps.
+            const processedTrendData = trend.data.map(d => d.y);
+
+            chartSeries.push({
+                name: trend.name,
+                data: processedTrendData,
+                color: trend.color,
+                type: 'line',
+                stroke: {
+                    dashArray: trend.dashArray || 5 // Use dashArray from trend data or default
+                }
+            });
+        });
+
+        const options = {
+            chart: {
+                type: 'line',
+                height: 500,
+                zoom: {
+                    enabled: true
+                },
+                animations: {
+                    enabled: false
+                },
+                toolbar: {
+                    show: true,
+                    tools: {
+                        download: true,
+                        selection: true,
+                        zoom: true,
+                        zoomin: true,
+                        zoomout: true,
+                        pan: true,
+                        reset: true | '<img src="/static/icons/reset.png" width="20">'
+                    },
+                    autoSelected: 'zoom'
+                }
+            },
+            series: chartSeries, // Use the dynamically built chartSeries
+            xaxis: {
+                type: 'category',
+                categories: categories,
+                labels: {
+                    formatter: function (val) {
+                        const d = new Date(val);
+                        if (isNaN(d.getTime())) {
+                            return val;
+                        }
+                        return d.toLocaleDateString('en-US', {
+                            month: 'short',
+                            day: 'numeric'
+                        });
+                    },
+                    rotate: -45,
+                    style: {
+                        fontSize: '12px'
+                    }
+                },
+                tooltip: {
+                    enabled: true
+                }
+            },
+            yaxis: {
+                labels: {
+                    formatter: function (val) {
+                        return val.toFixed(2); // Format to 2 decimal places
+                    },
+                    style: {
+                        fontSize: '12px'
+                    }
+                },
+                title: {
+                    text: 'Price',
+                    style: {
+                        fontSize: '14px',
+                        fontWeight: 600
+                    }
+                }
+            },
+            stroke: {
+                curve: 'straight',
+                // Dynamically set width for all series, including trend lines
+                width: chartSeries.map(() => 2) 
+            },
+            title: {
+                text: '<%= symbol %> High & Low Prices with Trend Lines',
+                align: 'center',
+                style: {
+                    fontSize: '18px',
+                    fontWeight: 600,
+                    color: '#2c3e50'
+                }
+            },
+            tooltip: {
+                x: {
+                    formatter: function(val, { dataPointIndex, w }) {
+                        return w.globals.categoryLabels[dataPointIndex];
+                    }
+                },
+                y: {
+                    formatter: function(val) {
+                        return val.toFixed(2);
+                    }
+                }
+            },
+            grid: {
+                borderColor: '#e7e7e7',
+                row: {
+                    colors: ['#f3f3f3', 'transparent'], // alternating row colors
+                    opacity: 0.5
+                }
+            },
+            legend: {
+                position: 'top',
+                horizontalAlign: 'right',
+                floating: true,
+                offsetY: -25,
+                offsetX: -5
+            }
+        };
+
+        const chart = new ApexCharts(document.querySelector("#chart"), options);
+        chart.render();
+
+        function toggleOptions() {
+            const optionsSection = document.getElementById('options-section');
+            const toggleBtn = document.getElementById('toggle-options-btn');
+            const isHidden = optionsSection.style.display === 'none';
+
+            optionsSection.style.display = isHidden ? 'block' : 'none';
+            toggleBtn.textContent = isHidden ? 'Hide Options' : 'Show Options';
+        }
+
+        if (window.innerWidth <= 600) {
+            document.getElementById('options-section').style.display = 'none';
+        }
+    </script>
+</body>
+</html>

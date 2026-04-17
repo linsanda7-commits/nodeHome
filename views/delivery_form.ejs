@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Create New Loading</title>
+    <style>
+	.nav { display: flex; gap: 10px; margin-bottom: 10px; }
+	.nav button {
+	    padding: 8px 15px;
+	    border: none;
+	    background: #007BFF;
+	    color: white;
+	    cursor: pointer;
+	    font-size: 16px; /* Set text size to 14px */
+	}
+    /* Essential for percentage heights to work correctly */
+    html, body {
+        height: 100%;
+        margin: 0;
+        padding: 0;
+        font-family: Arial, sans-serif;
+    }
+
+    body {
+        margin: 20px;
+    }
+
+    /* Form elements styling (unchanged from previous) */
+    form div {
+        margin-bottom: 10px;
+    }
+
+    label {
+        display: inline-block;
+        width: 150px;
+        font-weight: bold;
+    }
+
+    input[type="text"],
+    input[type="number"],
+    input[type="datetime-local"],
+    input[type="date"], /* Added for invoice date input */
+    select {
+        padding: 8px;
+        border: 1px solid #ccc;
+        border-radius: 4px;
+        width: 250px;
+            /* Add this line to increase font size for all these inputs and selects */
+		font-size: 18px; /* Example: 16px, adjust as needed */
+    }
+
+    .total-weight-container {
+        margin-top: 20px;
+        padding: 10px;
+        border: 1px solid #eee;
+        background-color: #f9f9f9;
+    }
+
+        h2, h3 {
+            margin-top: 30px;
+            margin-bottom: 15px;
+            color: #333;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 15px;
+        }
+
+        th, td {
+            border: 1px solid #ddd;
+            padding: 8px;
+            text-align: left;
+        }
+
+        th {
+            background-color: #f2f2f2;
+        }
+
+        button {
+            padding: 10px 15px;
+            background-color: #007bff;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            margin-top: 20px;
+        }
+
+        button:hover {
+            background-color: #0056b3;
+        }
+
+        /* Modal container */
+        #invoiceModal {
+            display: none; /* Changed to 'none' by default, JS will set to 'block' */
+            position: fixed;
+            top: 10%;
+            left: 10%;
+            width: 80%;
+            height: 80%; /* Fixed height to ensure scrolling has a boundary */
+            background: #fff;
+            border: 1px solid #ccc;
+            z-index: 1000;
+            box-shadow: 0 0 15px rgba(0, 0, 0, 0.3);
+            flex-direction: column; /* Stack children vertically */
+        }
+
+        #invoiceModal .modal-header {
+            padding: 10px;
+            background: #eee;
+            border-bottom: 1px solid #ccc;
+            flex: 0 0 auto; /* Header takes fixed height */
+        }
+
+        #modalInvoiceList {
+			padding: 0; /* remove unnecessary space */
+            overflow-y: auto; /* This is crucial for vertical scrolling */
+            flex: 1 1 auto; /* Allows this element to grow and shrink, taking available space */
+            min-height: 0; /* Prevents the content from pushing the container out of bounds */
+            /* Add this for visual debugging initially */
+            /* background-color: #f0f0f0; */
+        }
+        
+        #modalInvoiceList ul {
+            list-style: none; /* Remove bullet points */
+            padding: 0;
+            margin: 0;
+        }
+        
+		#modalInvoiceList label {
+		  width: 100%;
+		  display: flex;
+		  align-items: center;
+		  gap: 10px;
+		  white-space: nowrap;
+		  overflow: hidden;
+		  text-overflow: ellipsis;
+		}
+
+
+		#modalInvoiceList li label {
+		    display: flex;
+		    align-items: center;
+		    gap: 10px;
+		}
+
+        #modalInvoiceList li:last-child {
+            border-bottom: none;
+        }
+
+        #modalInvoiceList input[type="checkbox"] {
+            margin-right: 8px;
+        }
+
+		#modalInvoiceList input[type="checkbox"] {
+		  flex-shrink: 0;
+		}
+        #invoiceModal .modal-footer {
+            padding: 10px;
+            background: #fafafa;
+            border-top: 1px solid #ccc;
+            text-align: right;
+            flex: 0 0 auto; /* Footer takes fixed height */
+        }
+
+        /* Optional: Overlay for modal */
+        #modalOverlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: 999;
+        }
+
+        /* Loading Spinner Overlay */
+        #loadingOverlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(255, 255, 255, 0.7);
+            z-index: 3000;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .spinner {
+            width: 50px;
+            height: 50px;
+            border: 6px solid #ccc;
+            border-top-color: #007bff;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        /*end of spinning sheel*/
+    </style>
+
+
+</head>
+<body>
+	<div class="menu-container">
+	    <div class="nav">
+            <button onclick="window.location.href='/menu'">Menu</button>
+            <button onclick="window.location.href='/delivery/daily'">Delivery Overview</button>
+	        <p>Logged in as: <strong><%= username %></strong></p>
+        </div>
+  	</div>
+
+    <h1>Create New Loading</h1>
+    <form action="/delivery/create" method="POST">
+        <div>
+            <label for="truckId">Customer:</label>
+            <select name="truckId" id="truckId" required>
+                <% trucks.forEach(truck => { %>
+                    <option value="<%= truck.TruckID %>">
+                        <%= truck.TruckNumber %>
+                    </option>
+                    <% }); %>
+            </select>
+        </div>
+        <div>
+            <label for="startTime">Start Time:</label>
+            <input type="datetime-local" name="startTime" id="startTime" required>
+        </div>
+        <div>
+            <label for="endTime">End Time:</label>
+            <input type="datetime-local" name="endTime" id="endTime" required>
+        </div>
+
+        <div class="total-weight-container">
+            <label for="totalLoadedWeightKG">Total Loaded Weight (KG):</label>
+            <input value = "0" type="number" step="0.01" name="totalLoadedWeightKG" id="totalLoadedWeightKG" readonly>
+        </div>
+
+        <h2>Select Cargo from Sale Invoices</h2>
+        <div>
+            <label for="invoiceDate">Invoice Date:</label>
+            <input type="date" id="invoiceDate">
+            <button type="button" id="loadInvoicesBtn">Load Invoices</button>
+        </div>
+
+		<!-- Modal -->
+		<div id="invoiceModal">
+			    <div class="modal-header">
+			        <h3>Select Invoices</h3>
+	    		</div>
+    		    <div id="modalInvoiceList">
+        <!-- Invoices will be rendered here -->
+			    </div>
+			    <div class="modal-footer">
+	                <button type="button" id="updateInvoicesBtn">Update Invoices</button>
+				    <button type="button" id="addSelectedInvoicesBtn">Add Selected</button>
+					<button type="button" onclick="closeInvoiceModal()">Close</button>
+			    </div>
+		</div>
+		
+		<!-- Main Child Table -->
+		<h3>Selected Invoices for Delivery</h3>
+		<table id="selectedInvoicesTable" border="1">
+		    <thead>
+		        <tr>
+		            <th>Invoice #</th>
+		            <th>Partner</th>
+		            <th>Weight (KG)</th>
+		            <th>Action</th>
+		        </tr>
+		    </thead>
+		    <tbody></tbody>
+		</table>
+
+        <button type="submit">Save Loading</button>
+    </form>
+	<!-- Spinner Overlay -->
+	<div id="loadingOverlay">
+	    <div class="spinner"></div>
+	</div>
+
+	<script>
+			// Function to set the current date for the invoiceDate input
+	function setCurrentDate() {
+		const today = new Date();
+		const year = today.getFullYear();
+		const month = String(today.getMonth() + 1).padStart(2, '0'); // Month is 0-indexed
+		const day = String(today.getDate()).padStart(2, '0');
+		document.getElementById('invoiceDate').value = `${year}-${month}-${day}`;
+	}
+
+	// Call the function when the page loads
+	window.onload = setCurrentDate;
+	
+	function openInvoiceModal() {
+	    document.getElementById('invoiceModal').style.display = 'flex';
+	}
+	
+	function closeInvoiceModal() {
+	    document.getElementById('invoiceModal').style.display = 'none';
+	}
+	//add function for spinnign wheel*a/
+	//spinning wheel added to updateInvoicesBtn
+	function showLoading() {
+    	document.getElementById('loadingOverlay').style.display = 'flex';
+	}
+
+	//add function for spinnign wheel*a/
+	function hideLoading() {
+        document.getElementById('loadingOverlay').style.display = 'none';
+    }
+
+	
+		
+		document.getElementById('loadInvoicesBtn').addEventListener('click', async function () {
+		    const dateInput = document.getElementById('invoiceDate').value;
+		    const modalInvoiceList = document.getElementById('modalInvoiceList');
+		
+		    if (!dateInput) {
+		        modalInvoiceList.innerHTML = '<p>Please select a date first.</p>';
+		        return;
+		    }
+		
+		    try {
+		        const response = await fetch(`/delivery/sale-invoices/${dateInput}`);
+		        if (!response.ok) throw new Error('Network response was not ok');
+		
+		        const invoices = await response.json();
+		        if (invoices.length === 0) {
+		            modalInvoiceList.innerHTML = '<p>No invoices found for selected date.</p>';
+		            openInvoiceModal(); // Open modal with no data message
+		            return;
+		        }
+		
+		        let html = '<ul>';
+		        invoices.forEach(invoice => {
+		            html += `
+		                <li>
+		                    <label>
+		                        <input type="checkbox" class="invoiceCheckbox"
+		                            data-id="${invoice.sale_invoice_id}"
+		                            data-num="${invoice.invoice_num}"
+		                            data-partner="${invoice.partner}"
+		                            data-weight="${invoice.weightKg}">
+		                        ${invoice.invoice_num} - ${invoice.partner} (${invoice.weightKg} Kg)
+		                    </label>
+		                </li>`;
+		        });
+		        html += '</ul>';
+		        modalInvoiceList.innerHTML = html;
+		
+		        openInvoiceModal();
+		    } catch (error) {
+		        console.error('Error loading invoices:', error);
+		        modalInvoiceList.innerHTML = '<p>Error loading invoices.</p>';
+		    }
+		});
+
+		// NEW: Event listener for the "Update Invoices" button
+		document.getElementById('updateInvoicesBtn').addEventListener('click', async function () {
+		    const dateInput = document.getElementById('invoiceDate').value;
+		    if (!dateInput) {
+		        alert('Please select a date before updating invoices.');
+		        return;
+		    }
+		
+		    if (!confirm(`Are you sure you want to update/insert sale invoices for ${dateInput}? This will synchronize data from sale_invoice to sale_data.`)) {
+		        return; // User cancelled
+		    }
+		
+			showLoading();
+		    
+		    try {		
+		    	
+		        const response = await fetch(`/delivery/sync-sale-invoices/${dateInput}`, {
+		            method: 'POST',
+		            headers: { 'Content-Type': 'application/json' }
+		        });
+		
+		        const raw = await response.text();
+		        console.log('Raw server response:', raw);
+		
+		        try {
+		            const result = JSON.parse(raw);
+		            if (response.ok) {
+		                alert(result.message);
+		                document.getElementById('loadInvoicesBtn').click();
+		            } else {
+		                alert(`Error: ${result.error || 'Unexpected response from server.'}`);
+		            }
+		        } catch (err) {
+		            console.error('Error parsing JSON:', err);
+		            alert('Server returned unexpected response. Check console.');
+		        }
+		    } catch (err) {
+		        console.error('Fetch error:', err);
+		        alert('Failed to contact the server. Check your connection or server logs.');
+	        } finally {
+	            hideLoading();
+		    }
+		});
+
+
+		
+		// Add selected invoices to form table
+		document.getElementById('addSelectedInvoicesBtn').addEventListener('click', function () {
+		    const selected = document.querySelectorAll('.invoiceCheckbox:checked');
+		    const tbody = document.querySelector('#selectedInvoicesTable tbody');
+		    let totalWeight = 0;
+		
+		    selected.forEach(item => {
+		        const id = item.dataset.id;
+		        const num = item.dataset.num;
+		        const partner = item.dataset.partner;
+		        const weight = parseFloat(item.dataset.weight || 0);
+		
+		        // Prevent duplicate entries
+		        if (document.querySelector(`[data-row-id="${id}"]`)) return;
+		
+		        const row = document.createElement('tr');
+		        row.setAttribute('data-row-id', id);
+		        row.innerHTML = `
+		            <td>${num}<input type="hidden" name="invoiceIds[]" value="${id}"></td>
+		            <td>${partner}</td>
+		            <td class="rowWeight">${weight}</td>
+		            <td><button type="button" onclick="this.closest('tr').remove(); updateTotalWeight()">Remove</button></td>
+		        `;
+		        tbody.appendChild(row);
+		
+		        totalWeight += weight;
+		    });
+		
+		    updateTotalWeight();
+		    closeInvoiceModal();
+		});
+		
+		// Recalculate total weight
+		function updateTotalWeight() {
+		    const rows = document.querySelectorAll('.rowWeight');
+		    let total = 0;
+		    rows.forEach(cell => total += parseFloat(cell.textContent || 0));
+		    document.getElementById('totalLoadedWeightKG').value = total.toFixed(2);
+		}
+		</script>
+
+</body>
+</html>

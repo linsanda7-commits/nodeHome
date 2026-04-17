@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Customer Order Fulfillments</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; background-color: #f4f4f4; }
+        h1 { color: #333; }
+        .container { background-color: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 0 10px rgba(0, 0, 0, 0.1); }
+        .date-selector { margin-bottom: 20px; padding: 15px; border: 1px solid #ddd; border-radius: 5px; background-color: #e9e9e9; display: flex; align-items: center; }
+        .date-selector label { margin-right: 10px; font-weight: bold; }
+        .date-selector input[type="date"] { padding: 8px; border-radius: 4px; border: 1px solid #ccc; }
+        .date-selector button { padding: 8px 15px; background-color: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer; margin-left: 10px; }
+        .date-selector button:hover { background-color: #0056b3; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+        th { background-color: #f2f2f2; }
+        .no-data { text-align: center; color: #555; margin-top: 20px; }
+        .error-message { color: red; font-weight: bold; margin-top: 15px; text-align: center; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Customer Order Fulfillments</h1>
+
+        <div class="date-selector">
+            <form action="/fulfillments" method="GET">
+                <label for="selectedDate">Select Date:</label>
+                <input type="date" id="selectedDate" name="selectedDate" value="<%= selectedDate %>">
+                <button type="submit">View Fulfillments</button>
+            </form>
+        </div>
+
+        <% if (errorMessage) { %>
+            <p class="error-message"><%= errorMessage %></p>
+        <% } else if (fulfillments.length > 0) { %>
+            <p>Showing fulfillments for: <strong><%= selectedDate %></strong></p>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Fulfillment ID</th>
+                        <th>Order Serial</th>
+                        <th>Partner Name</th>
+                        <th>Order Product</th>
+                        <th>Order Qty</th>
+                        <th>Fulfillment Type</th>
+                        <th>Fulfillment Qty</th>
+                        <th>Status</th>
+                        <th>Notes</th>
+                        <th>Fulfillment Date</th>
+                        <th>Invoice Num (Build)</th>
+                        <th>Build Product ID</th>
+                        <th>Build Qty</th>
+                        <th>Build Deliver Date</th>
+                        <th>Run Serial</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <% fulfillments.forEach(function(fulfillment) { %>
+                        <tr>
+                            <td><%= fulfillment.fulfillment_id %></td>
+                            <td><%= fulfillment.order_serial || 'N/A' %></td>
+                            <td><%= fulfillment.partner_name || 'N/A' %></td>
+                            <td><%= fulfillment.order_product_name || 'N/A' %></td>
+							<td>
+							    <% if (fulfillment.order_qty !== null && fulfillment.order_qty !== undefined) { %>
+							        <%= parseFloat(fulfillment.order_qty).toFixed(0) %>
+							    <% } else { %>
+							        N/A
+							    <% } %>
+							</td>
+                            
+                            <td><%= fulfillment.fulfillment_type %></td>
+                            <td><%= fulfillment.fulfillment_qty %></td>
+                            <td><%= fulfillment.status || 'N/A' %></td>
+                            <td><%= fulfillment.notes || 'N/A' %></td>
+                            <td><%= new Date(fulfillment.fulfillment_date).toLocaleDateString() %> <%= new Date(fulfillment.fulfillment_date).toLocaleTimeString() %></td>
+                            <td><%= fulfillment.invoice_num || 'N/A' %></td>
+                            <td><%= fulfillment.build_product_id || 'N/A' %></td>
+                            <td><%= fulfillment.build_qty !== null ? fulfillment.build_qty.toFixed(0) : 'N/A' %></td>
+                            <td><%= fulfillment.build_deliver_date ? new Date(fulfillment.build_deliver_date).toLocaleDateString() : 'N/A' %></td>
+                            <td><%= fulfillment.run_serial || 'N/A' %></td>
+                        </tr>
+                    <% }); %>
+                </tbody>
+            </table>
+        <% } else { %>
+            <p class="no-data">No fulfillment records found for <%= selectedDate %>.</p>
+        <% } %>
+    </div>
+</body>
+</html>
