@@ -16,6 +16,9 @@ async function query(sql, params) {
         conn = await pool.getConnection();
         const results = await conn.query(sql, params);
         return results;
+    } catch (err) {
+        console.error("DB ERROR:", err);
+        throw err;
     } finally {
         if (conn) conn.release();
     }

@@ -1,0 +1,70 @@
+body{
+    background-color: #FFFF99;
+}
+
+nav li{
+    background-color: orange;
+    border-radius: 2em;
+    list-style-type: none;
+    margin: 0.3em;
+    padding: 0.4em;
+    font-size: 25px;
+}
+
+nav li a{
+    color: white;
+    text-decoration: none;
+}
+
+table, th, td{
+    border: 1px solid black;
+    border-collapse: collapse;
+}
+
+th, td{
+    padding: 5px;
+}
+
+li{
+    font-size: 20px;
+    display: inline;
+}
+
+tr td{
+    font-size: 20px;
+    padding: 5px 10px;
+}
+
+input[type=text]{
+    font-size: 25px;
+    padding: 4px 4px;
+    margin: 8px 0;
+    display: inline-block;
+    border: 1px solid black;
+    box-sizing: border-box;
+}
+
+button{
+    background-color: #4CAF50;
+    font-size: 23px;
+    color: white;
+    padding: 20px;
+    margin: 8px 0;
+    border: none;
+    cursor: pointer;
+    width: 100%;
+}
+
+.container label{
+    font-size: 12px;
+    font-weight: bold;
+}
+
+input[type=text]{
+    font-size: 25px;
+    padding: 4px 4px;
+    margin: 8px 0;
+    display: inline-block;
+    border: 1px solid black;
+    box-sizing: border-box;
+}

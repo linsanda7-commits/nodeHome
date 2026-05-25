@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <link rel="stylesheet" href="/css/sein.css">
+    <title><%= item %></title>
+</head>
+
+<body>
+
+<div class="page">
+    <!-- ================= NAV ================= -->
+<nav>
+    <ul>
+        <li><a href="/">Home</a></li>
+        <li><a href="/logout">log out</a></li>
+        <li>User:</li>
+        <li><%= user %></li>
+    </ul>
+</nav>
+
+<!-- ================= TABLE ================= -->
+<table border="1">
+    <tr>
+        <th>Date</th>
+        <th>Part</th>
+        <th>Qty</th>
+        <th>Whole</th>
+        <th>Loose</th>
+        <th>Stack</th>
+        <th>Remark</th>
+        <th>Qty2</th>
+        <th>Whole2</th>
+        <th>Loose2</th>
+        <th>Stack2</th>
+        <th>Remark2</th>
+    </tr>
+
+    <% rows.forEach(r => { %>
+        <tr>
+            <td><%= new Date(r.entry_date).toLocaleString() %></td>
+            <td><%= r.part %></td>
+            <td style="text-align:right"><%= r.qty %></td>
+            <td style="text-align:right"><%= r.whole %></td>
+            <td style="text-align:right"><%= r.loose %></td>
+            <td style="text-align:right"><%= r.stack %></td>
+
+            <td><%= r.remark %></td>
+
+            <td style="text-align:right"><%= r.qty2 %></td>
+            <td style="text-align:right"><%= r.whole2 %></td>
+            <td style="text-align:right"><%= r.loose2 %></td>
+            <td style="text-align:right"><%= r.stack2 %></td>
+
+            <td><%= r.remark2 %></td>
+        </tr>
+    <% }) %>
+</table>
+
+<!-- ================= ITEM LINKS ================= -->
+<h1><%= item %></h1>
+
+<nav>
+    <ul>
+        <li><a href="/tab/sein?id=228&item=s14">s14</a></li>
+        <li><a href="/tab/sein?id=227&item=s13">s13</a></li>
+        <li><a href="/tab/sein?id=133&item=s12">s12</a></li>
+        <li><a href="/tab/sein?id=134&item=s11">s11</a></li>
+        <li><a href="/tab/sein?id=135&item=s10">s10</a></li>
+        <li><a href="/tab/sein?id=136&item=s9">s9</a></li>
+    </ul>
+</nav>
+
+
+<hr>
+
+<!-- ================= FORM ================= -->
+<form action="/tab/sein/save" method="POST" onsubmit="return validateForm()" name="myForm">
+<div class="container">
+
+    <input type="hidden" name="excelid" value="<%= excelid %>">
+    <input type="hidden" name="item" value="<%= item %>">
+
+    <!-- OLD VALUE DISPLAY -->
+    <label>Name:</label>
+    <input type="text" name="customer1" size="15" disabled>
+
+    <label>Qty:</label>
+    <input type="text" name="qty1" size="7" disabled>
+
+    <input type="text" id="whole1_id" size="4" value="<%= latest.whole %>" disabled>
+    <input type="text" id="loose1_id" size="4" value="<%= latest.loose %>" disabled>
+    <input type="text" id="stack1_id" size="4" value="<%= latest.stack %>" disabled><br/>
+
+    <!-- INPUT -->
+    <label>Name:</label>
+    <input type="text" name="customer" size="15">
+
+    <label>Qty:</label>
+    <input type="text" name="qty" id="qty_id" size="7">
+
+    <input type="text" name="whole" id="whole_id" size="4">
+    <input type="text" name="loose" id="loose_id" size="4">
+    <input type="text" name="stack" id="stack_id" size="4" value="<%= latest.stack %>">
+    <br/>
+
+    <label>User:</label>
+    <input type="text" value="<%= user %>" size="9" disabled>
+
+    <label>Qty2:</label>
+    <input type="text" name="qty2" value="0" size="5">
+
+    <input type="text" name="whole2" size="5">
+    <input type="text" name="loose2" size="5">
+    <input type="text" name="stack2" size="8">
+    <br/><br/>
+
+    <button type="button" onclick="calculate()">Calculate</button>
+    <button type="submit">Save</button>
+</div>
+</form>
+
+<hr>
+
+</div>
+<!-- ================= JS ================= -->
+<script>
+function calculate(){
+    var a = document.getElementById("whole1_id").value;
+    var b = document.getElementById("loose1_id").value;
+    var c = document.getElementById("stack1_id").value;
+    var d = document.getElementById("qty_id").value;
+    var e = document.getElementById("stack_id").value;
+
+    var f = Number(a*c) + (Number(b) + Number(d));
+    var g = Number(f) / Number(e);
+    var h = Math.trunc(g);
+
+    a = Number(h) * Number(e);
+    b = Number(f) - Number(a);
+
+    document.getElementById("whole_id").value = h;
+    document.getElementById("loose_id").value = b;
+}
+</script>
+
+<script>
+function validateForm(){
+    var x = document.forms["myForm"]["customer"].value;
+    var a = document.forms["myForm"]["qty"].value;
+
+    if (x === "") {
+        alert("Name required");
+        return false;
+    }
+    if (a === "" || isNaN(a)) {
+        alert("Qty must be number");
+        return false;
+    }
+}
+</script>
+
+<script>
+if (window.history.replaceState) {
+    window.history.replaceState(null, null, window.location.href);
+}
+</script>
+
+</body>
+</html>
