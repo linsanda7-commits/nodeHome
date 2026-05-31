@@ -1,3 +1,11 @@
+<head>
+    <style>
+    body {
+        font-size: 18px;
+    }
+</style>
+</head>
+
 <!-- DATE FILTER -->
 <form method="GET" action="/deliveryInventory">
     <input type="date" id="datePicker" name="date" value="<%= date %>" />
@@ -44,6 +52,7 @@
             <tr>
                 <th>ID</th>
                 <th>Invoice No</th>
+                <th>Partner</th>
                 <th>Date</th>
             </tr>
         </thead>
@@ -51,9 +60,38 @@
         <tbody id="modalBody"></tbody>
     </table>
 </div>
+<div id="detailModal"
+     style="display:none; position:fixed; top:15%; left:25%; width:50%; height:60%; background:#fff; border:1px solid #000; overflow:auto;">
 
+    <h3 id="detailTitle"></h3>
+    <button onclick="closeDetailModal()">Close</button>
+    <button id="processBtn" onclick="processInvoice()" style="margin-top:10px;">
+        Process Invoice
+    </button>
+    <table border="1" width="100%">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Product ID</th>
+                <th>Particular</th>
+                <th>Qty</th>
+                <th>Price</th>
+                <th>Running</th>
+                <th>Run Serial</th>
+            </tr>
+        </thead>
+
+        <tbody id="detailBody"></tbody>
+    </table>
+</div>
 <!-- SCRIPT -->
 <script>
+let currentInvoiceNum = null;    
+function formatDate(d) {
+    const date = new Date(d);
+    return date.toLocaleDateString('en-GB');
+}
+
 function openModal(type) {
 
     const date = document.getElementById('datePicker').value;
@@ -69,11 +107,16 @@ function openModal(type) {
 
             data.forEach(row => {
                 html += `
-                    <tr>
-                        <tr style="background:${row.in_inventory ? 'yellow' : 'transparent'}">
+                    
+                    <tr style="background:${row.in_inventory ? 'yellow' : 'transparent'}">
                         <td>${row.sale_invoice_id}</td>
-                        <td>${row.invoice_num || ''}</td>
-                        <td>${row.invoice_date}</td>
+                        <td>
+                            <a href="#" onclick="event.preventDefault(); openDetailModal('${row.invoice_num}')">
+                                ${row.invoice_num}
+                            </a>
+                        </td>
+                        <td>${row.partner || ''}</td>
+                        <td>${formatDate(row.invoice_date)}</td>
                     </tr>
                 `;
             });
@@ -84,5 +127,80 @@ function openModal(type) {
 
 function closeModal() {
     document.getElementById('myModal').style.display = 'none';
+}
+
+function openDetailModal(invoiceNum) {
+    currentInvoiceNum = invoiceNum;
+    console.log("👉 openDetailModal called:", invoiceNum);
+
+    const modal = document.getElementById('detailModal');
+    if (!modal) {
+        console.error("❌ detailModal not found");
+        return;
+    }
+
+    modal.style.display = 'block';
+    document.getElementById('detailTitle').innerText = "Invoice: " + invoiceNum;
+
+    fetch(`/deliveryInventory/invoice-detail?invoice_num=${encodeURIComponent(invoiceNum)}`)
+        .then(res => {
+            return res.json();
+        })
+        .then(data => {
+            console.log("👉 data:", data);
+
+            let html = '';
+
+            data.forEach(item => {
+                html += `
+                    <tr>
+                        <td>${item.invoice_detail_id}</td>
+                        <td>${item.product_id}</td>
+                        <td>${item.particular}</td>
+                        <td>${item.qty}</td>
+                        <td>${item.price}</td>
+                        <td>${item.running || ''}</td>
+                        <td>${item.run_serial ?? 0}</td>
+                    </tr>
+                `;
+            });
+
+            document.getElementById('detailBody').innerHTML = html;
+        })
+        .catch(err => {
+            console.error("❌ fetch error:", err);
+        });
+}
+
+function closeDetailModal() {
+    document.getElementById('detailModal').style.display = 'none';
+}
+
+function processInvoice() {
+
+    if (!currentInvoiceNum) {
+        alert("No invoice selected");
+        return;
+    }
+
+    if (!confirm("Process invoice " + currentInvoiceNum + " ?")) return;
+
+    fetch(`/deliveryInventory/process-invoice?invoice_num=${encodeURIComponent(currentInvoiceNum)}`, {
+        method: 'POST'
+    })
+    .then(res => res.json())
+    .then(data => {
+        alert("Processed successfully");
+
+        // close modal
+        closeDetailModal();
+
+        // refresh page or reload list
+        location.reload();
+    })
+    .catch(err => {
+        console.error(err);
+        alert("Error processing invoice");
+    });
 }
 </script>

@@ -16,10 +16,17 @@ exports.getSummary = async (req, res) => {
 };
 
 exports.getInvoiceList = async (req, res) => {
-
+    console.log("👉 Received getInvoiceList request with query:", req.query);
     const { date, type } = req.query;
 
     const data = await deliveryService.getInvoiceList(date, type);
 
     res.json(data);   // 👈 JSON for modal
+};
+
+exports.getInvoiceDetail = async (req, res) => {
+    console.log("👉 controller Received getInvoiceDetail request with query:", req.query);
+    const { invoice_num } = req.query;
+    const data = await deliveryService.getInvoiceDetail(invoice_num);
+    res.json(data);
 };

@@ -30,14 +30,15 @@ async function getInvoiceList(date, type) {
     else if (type === 'Build') table = 'build';
     else if (type === 'Invoice') table = 'sale_invoice';
 
-    console.log("👉 DEBUG TYPE:", type);
-    console.log("👉 DEBUG DATE:", date);
-    console.log("👉 DEBUG TABLE:", table);
+    //console.log("👉 DEBUG TYPE:", type);
+    //console.log("👉 DEBUG DATE:", date);
+    //console.log("👉 DEBUG TABLE:", table);
 
     const sql = `
     SELECT 
         si.sale_invoice_id,
         si.invoice_num,
+        si.partner,
         si.invoice_date,
         EXISTS (
             SELECT 1 
@@ -48,18 +49,48 @@ async function getInvoiceList(date, type) {
     WHERE DATE(si.invoice_date) = ?
     `;    
 
-    console.log("👉 SQL:", sql);
-    console.log("👉 PARAMS:", [date]);
+    //console.log("👉 SQL:", sql);
+   // console.log("👉 PARAMS:", [date]);
 
     const rows = await db.query(sql, [date]);
 
-    console.log("👉 RESULT ROWS:", rows.length);
-    console.log("👉 SAMPLE ROW:", rows[0]);
+    //console.log("👉 RESULT ROWS:", rows.length);
+    //console.log("👉 SAMPLE ROW:", rows[0]);
+
+    return rows;
+}
+
+async function getInvoiceDetail(invoice_num) {
+    const sql = `
+        SELECT 
+            a.invoice_detail_id,
+            a.invoice_num,
+            a.product_id,
+            a.particular,
+            a.qty,
+            a.running,
+            a.price,
+            a.remark,
+            f.run_serial
+        FROM sale_invoice_detail a
+        LEFT JOIN (
+            SELECT product_id, order_serial, run_serial 
+            FROM inventory_detail 
+            WHERE invoice_num = ?
+        ) f ON a.order_serial = f.order_serial
+        WHERE a.invoice_num = ?
+    `;
+    //console.log("👉 SQL:", sql);
+    //console.log("👉 PARAMS:", [invoice_num]);
+
+    const rows = await db.query(sql, [invoice_num, invoice_num]);
+    //console.log("👉 SAMPLE ROW:", rows[0]);
 
     return rows;
 }
 
 module.exports = {
     getSummary,
-    getInvoiceList
+    getInvoiceList,
+    getInvoiceDetail
 };
