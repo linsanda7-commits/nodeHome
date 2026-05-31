@@ -28,7 +28,11 @@ exports.getInvoiceDetail = async (req, res) => {
     console.log("👉 controller Received getInvoiceDetail request with query:", req.query);
     const { invoice_num } = req.query;
     const data = await deliveryService.getInvoiceDetail(invoice_num);
-    res.json(data);
+    console.log("details =", data);
+    res.render('../views/delivery/invoiceDetail', {
+        invoiceNum: invoice_num,
+        data
+    });
 };
 
 exports.processInvoice = async (req, res) => {

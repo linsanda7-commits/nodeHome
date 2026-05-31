@@ -4,7 +4,6 @@ const deliveryController = require('../../controllers/deliveryControllers/delive
 
 router.get('/', deliveryController.getSummary);
 router.get('/invoice-list', deliveryController.getInvoiceList);
-router.get('/invoice-detail', deliveryController.getInvoiceDetail);
-router.post('/process-invoice', deliveryController.processInvoice);
+router.get('/invoiceDetail', deliveryController.getInvoiceDetail);
 
 module.exports = router;

@@ -117,7 +117,7 @@ function openModal(type) {
                     <tr style="background:${row.in_inventory ? 'yellow' : 'transparent'}">
                         <td>${row.sale_invoice_id}</td>
                         <td>
-                            <a href="#" onclick="event.preventDefault(); openDetailModal('${row.invoice_num}')">
+                            <a href="/deliveryInventory/invoiceDetail?invoice_num=${encodeURIComponent(row.invoice_num)}">
                                 ${row.invoice_num}
                             </a>
                         </td>

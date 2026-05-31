@@ -1,0 +1,17 @@
+<h2>Invoice: <%= invoiceNum %></h2>
+
+<table border="1">
+    <tr>
+        <th>ID</th>
+        <th>Product</th>
+        <th>Qty</th>
+    </tr>
+
+    <% data.forEach(item => { %>
+    <tr>
+        <td><%= item.invoice_detail_id %></td>
+        <td><%= item.product_id %></td>
+        <td><%= item.qty %></td>
+    </tr>
+    <% }) %>
+</table>
