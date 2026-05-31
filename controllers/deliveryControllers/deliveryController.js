@@ -30,3 +30,15 @@ exports.getInvoiceDetail = async (req, res) => {
     const data = await deliveryService.getInvoiceDetail(invoice_num);
     res.json(data);
 };
+
+exports.processInvoice = async (req, res) => {
+    console.log("👉 controller processInvoice request with body:", req.body);
+    const { invoice_num } = req.body;   
+    try {
+        await deliveryService.processInvoice(invoice_num);
+        res.json({ success: true });
+    } catch (err) {
+        console.error("Error processing invoice:", err);
+        res.status(500).json({ success: false, message: "Failed to process invoice" });
+    }
+};   

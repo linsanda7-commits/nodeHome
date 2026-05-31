@@ -89,8 +89,100 @@ async function getInvoiceDetail(invoice_num) {
     return rows;
 }
 
+async function processInvoice(invoice_num) {
+    const connection = await db.getConnection();
+    try {
+        await connection.beginTransaction();
+        
+        // double CHECK HERE error
+        const check = await connection.query(
+            "SELECT invoice_num FROM inventory_detail WHERE invoice_num = ?",
+            [invoice_num]
+        );
+
+        if (check.length > 0) {
+            throw new Error("Already processed");
+        }
+        console.log("👉 Processing invoice:", invoice_num);
+        // 1. Get invoice details
+        const details = await connection.query(`
+            SELECT *
+            FROM sale_invoice_detail
+            WHERE invoice_num = ?
+        `, [invoice_num]);
+
+        if (!details.length) {
+            throw new Error("No invoice details found");
+        }
+
+        for (const row of details) {
+
+            // 2. Insert into g_serial
+            const result = await connection.query(
+                `INSERT INTO g_serial(ref1, ref2) VALUES (?, ?)`,
+                [row.invoice_num, row.invoice_detail_id]
+            );
+
+            const serialId = result.insertId;
+
+            // 3. Generate run_serial
+            const run_serial = "G" + String(serialId).padStart(6, "0");
+
+            // 4. Insert into inventory_detail
+            await connection.query(`
+                INSERT INTO inventory_detail(
+                    partner_id,
+                    invoice_num,
+                    product_id,
+                    particular,
+                    acc_no,
+                    qty,
+                    running,
+                    basic_unit,
+                    price,
+                    in_out,
+                    deliver,
+                    run_serial,
+                    location,
+                    order_serial,
+                    receive_serial,
+                    other_ref
+                )
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            `, [
+                row.partner_id,
+                row.invoice_num,
+                row.product_id,
+                row.particular,
+                row.acc_no || null,
+                row.qty,
+                row.running || null,
+                row.basic_unit || null,
+                row.price,
+                row.in_out || null,
+                row.deliver || null,
+                run_serial,
+                row.location || null,
+                row.order_serial || null,
+                row.receive_serial || null,
+                row.other_ref || null
+            ]);
+        }
+
+        await connection.commit();
+        connection.release();
+
+        return { success: true };
+    } catch (err) {
+        await connection.rollback();
+        throw err;
+    } finally {
+        connection.release();
+    }
+}
 module.exports = {
     getSummary,
     getInvoiceList,
-    getInvoiceDetail
+    getInvoiceDetail,
+    processInvoice
 };

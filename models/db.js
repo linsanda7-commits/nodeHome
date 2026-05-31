@@ -23,5 +23,11 @@ async function query(sql, params) {
         if (conn) conn.release();
     }
 }
+async function getConnection() {
+    return await pool.getConnection();
+}
 
-module.exports = { query };
+module.exports = { 
+    query,
+    getConnection
+};

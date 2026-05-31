@@ -1,7 +1,12 @@
 <head>
     <style>
     body {
-        font-size: 18px;
+        font-size: 24px;
+    }
+    .row {
+        display: flex;
+        font-size: 24px;
+        gap: 20px;
     }
 </style>
 </head>
@@ -65,12 +70,13 @@
 
     <h3 id="detailTitle"></h3>
     <button onclick="closeDetailModal()">Close</button>
-    <button id="processBtn" onclick="processInvoice()" style="margin-top:10px;">
+    <button id="processBtn" onclick="processInvoice(currentInvoiceNum)" style="margin-top:10px;">
         Process Invoice
     </button>
     <table border="1" width="100%">
         <thead>
             <tr>
+                <th>Invoice</th>
                 <th>ID</th>
                 <th>Product ID</th>
                 <th>Particular</th>
@@ -130,8 +136,10 @@ function closeModal() {
 }
 
 function openDetailModal(invoiceNum) {
-    currentInvoiceNum = invoiceNum;
     console.log("👉 openDetailModal called:", invoiceNum);
+
+    currentInvoiceNum = invoiceNum;
+
 
     const modal = document.getElementById('detailModal');
     if (!modal) {
@@ -154,6 +162,7 @@ function openDetailModal(invoiceNum) {
             data.forEach(item => {
                 html += `
                     <tr>
+                        <td>${currentInvoiceNum}</td>
                         <td>${item.invoice_detail_id}</td>
                         <td>${item.product_id}</td>
                         <td>${item.particular}</td>
@@ -176,14 +185,14 @@ function closeDetailModal() {
     document.getElementById('detailModal').style.display = 'none';
 }
 
-function processInvoice() {
+function processInvoice(invoiceNum) {
 
-    if (!currentInvoiceNum) {
+    if (!invoiceNum) {
         alert("No invoice selected");
         return;
     }
 
-    if (!confirm("Process invoice " + currentInvoiceNum + " ?")) return;
+    if (!confirm("Process invoice " + invoiceNum + " ?")) return;
 
     fetch(`/deliveryInventory/process-invoice?invoice_num=${encodeURIComponent(currentInvoiceNum)}`, {
         method: 'POST'
