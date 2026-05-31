@@ -19,4 +19,5 @@ router.use('/', require('./stockRoutes'));
 
 router.use('/tab', require('./tabRoutes'));
 
+router.use('/deliveryInventory', require('./deliveryRoutes/deliveryRoutes'));
 module.exports = router;

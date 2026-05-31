@@ -1,0 +1,88 @@
+<!-- DATE FILTER -->
+<form method="GET" action="/deliveryInventory">
+    <input type="date" id="datePicker" name="date" value="<%= date %>" />
+    <button type="submit">Load</button>
+</form>
+
+<br/>
+
+<!-- SUMMARY TABLE -->
+<table border="1" width="100%">
+    <thead>
+        <tr>
+            <th>Type</th>
+            <th>Total</th>
+            <th>Action</th>
+        </tr>
+    </thead>
+
+    <tbody>
+        <% summary.forEach(row => { %>
+            <tr>
+                <td><%= row.label %></td>
+                <td><%= row.total %></td>
+                <td>
+                    <button onclick="openModal('<%= row.label %>')">
+                        View
+                    </button>
+                </td>
+            </tr>
+        <% }) %>
+    </tbody>
+</table>
+
+<!-- MODAL -->
+<div id="myModal"
+     style="display:none; position:fixed; top:10%; left:20%; width:60%; height:70%; background:#fff; border:1px solid #000; overflow:auto;">
+
+    <h3 id="modalTitle"></h3>
+
+    <table border="1" width="100%">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Invoice No</th>
+                <th>Date</th>
+            </tr>
+        </thead>
+
+        <tbody id="modalBody"></tbody>
+    </table>
+
+    <br/>
+    <button onclick="closeModal()">Close</button>
+</div>
+
+<!-- SCRIPT -->
+<script>
+function openModal(type) {
+
+    const date = document.getElementById('datePicker').value;
+
+    document.getElementById('myModal').style.display = 'block';
+    document.getElementById('modalTitle').innerText = type + " - " + date;
+
+    fetch(`/deliveryInventory/invoice-list?date=${date}&type=${type}`)
+        .then(res => res.json())
+        .then(data => {
+
+            let html = '';
+
+            data.forEach(row => {
+                html += `
+                    <tr>
+                        <td>${row.sale_invoice_id}</td>
+                        <td>${row.invoice_num || ''}</td>
+                        <td>${row.invoice_date}</td>
+                    </tr>
+                `;
+            });
+
+            document.getElementById('modalBody').innerHTML = html;
+        });
+}
+
+function closeModal() {
+    document.getElementById('myModal').style.display = 'none';
+}
+</script>
