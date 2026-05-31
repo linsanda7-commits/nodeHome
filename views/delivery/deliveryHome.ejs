@@ -36,6 +36,8 @@
      style="display:none; position:fixed; top:10%; left:20%; width:60%; height:70%; background:#fff; border:1px solid #000; overflow:auto;">
 
     <h3 id="modalTitle"></h3>
+    <br/>
+    <button onclick="closeModal()">Close</button>
 
     <table border="1" width="100%">
         <thead>
@@ -48,9 +50,6 @@
 
         <tbody id="modalBody"></tbody>
     </table>
-
-    <br/>
-    <button onclick="closeModal()">Close</button>
 </div>
 
 <!-- SCRIPT -->
@@ -71,6 +70,7 @@ function openModal(type) {
             data.forEach(row => {
                 html += `
                     <tr>
+                        <tr style="background:${row.in_inventory ? 'yellow' : 'transparent'}">
                         <td>${row.sale_invoice_id}</td>
                         <td>${row.invoice_num || ''}</td>
                         <td>${row.invoice_date}</td>

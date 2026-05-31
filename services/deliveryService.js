@@ -35,10 +35,18 @@ async function getInvoiceList(date, type) {
     console.log("👉 DEBUG TABLE:", table);
 
     const sql = `
-        SELECT * 
-        FROM ${table} 
-        WHERE DATE(invoice_date) = ?
-    `;
+    SELECT 
+        si.sale_invoice_id,
+        si.invoice_num,
+        si.invoice_date,
+        EXISTS (
+            SELECT 1 
+            FROM inventory_detail id 
+            WHERE id.invoice_num = si.invoice_num
+        ) AS in_inventory
+    FROM sale_invoice si
+    WHERE DATE(si.invoice_date) = ?
+    `;    
 
     console.log("👉 SQL:", sql);
     console.log("👉 PARAMS:", [date]);
