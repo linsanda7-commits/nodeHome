@@ -25,14 +25,15 @@ exports.getInvoiceList = async (req, res) => {
 };
 
 exports.getInvoiceDetail = async (req, res) => {
-    console.log("👉 controller Received getInvoiceDetail request with query:", req.query);
-    const { invoice_num } = req.query;
-    const data = await deliveryService.getInvoiceDetail(invoice_num);
-    console.log("details =", data);
-    res.render('../views/delivery/invoiceDetail', {
-        invoiceNum: invoice_num,
-        data
-    });
+    try {
+        const invoice_num = req.query.invoice_num;
+        const details = await deliveryService.getInvoiceDetail(invoice_num);
+        //console.log("details =", details);
+        return res.json(details);   // ✅ MUST be JSON
+    } catch (err) {
+        console.error(err);
+        return res.status(500).json({ error: "Server error" });
+    }
 };
 
 exports.processInvoice = async (req, res) => {

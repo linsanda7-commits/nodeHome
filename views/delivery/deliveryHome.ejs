@@ -18,32 +18,37 @@
 </form>
 
 <br/>
+<div style="display:flex; height:90vh;">
+    <div style="flex: 1.6; border-right:1px solid #ccc; overflow:auto;">
+        <h3 id="summaryTitle">Summary</h3>
 
-<!-- SUMMARY TABLE -->
-<table border="1" width="100%">
-    <thead>
-        <tr>
-            <th>Type</th>
-            <th>Total</th>
-            <th>Action</th>
-        </tr>
-    </thead>
+        <!-- SUMMARY TABLE -->
+        <table border="1" width="100%">
+            <thead>
+                <tr>
+                    <th>Type</th>
+                    <th>Total</th>
+                    <th>Action</th>
+                    <th>Source</th>
+                </tr>
+            </thead>
 
-    <tbody>
-        <% summary.forEach(row => { %>
-            <tr>
-                <td><%= row.label %></td>
-                <td><%= row.total %></td>
-                <td>
-                    <button onclick="openModal('<%= row.label %>')">
-                        View
-                    </button>
-                </td>
-            </tr>
-        <% }) %>
-    </tbody>
-</table>
-
+            <tbody>
+                <% summary.forEach(row => { %>
+                    <tr>
+                        <td><%= row.label %></td>
+                        <td><%= row.total %></td>
+                        <td>
+                            <button onclick="openModal('<%= row.label %>')">
+                                View
+                            </button>
+                        </td>
+                        <td><%= row.source %></td>
+                    </tr>
+                <% }) %>
+            </tbody>
+        </table>
+    </div>
 <!-- MODAL -->
 <div id="myModal"
      style="display:none; position:fixed; top:10%; left:20%; width:60%; height:70%; background:#fff; border:1px solid #000; overflow:auto;">
@@ -65,31 +70,34 @@
         <tbody id="modalBody"></tbody>
     </table>
 </div>
-<div id="detailModal"
-     style="display:none; position:fixed; top:15%; left:25%; width:50%; height:60%; background:#fff; border:1px solid #000; overflow:auto;">
+    <!-- RIGHT SIDE (THIS WAS MISSING) -->
+    <div style="width:60%; overflow:auto; padding:10px;">
 
-    <h3 id="detailTitle"></h3>
-    <button onclick="closeDetailModal()">Close</button>
-    <button id="processBtn" onclick="processInvoice(currentInvoiceNum)" style="margin-top:10px;">
-        Process Invoice
-    </button>
-    <table border="1" width="100%">
-        <thead>
-            <tr>
-                <th>Invoice</th>
-                <th>ID</th>
-                <th>Product ID</th>
-                <th>Particular</th>
-                <th>Qty</th>
-                <th>Price</th>
-                <th>Running</th>
-                <th>Run Serial</th>
-            </tr>
-        </thead>
+        <h3 id="detailTitle">Invoice Detail</h3>
 
-        <tbody id="detailBody"></tbody>
-    </table>
-</div>
+        <button onclick="processInvoice(currentInvoiceNum)">
+            Process Invoice
+        </button>
+
+        <table border="1" width="100%">
+            <thead>
+                <tr>
+                    <th>Invoice</th>
+                    <th>ID</th>
+                    <th>Product ID</th>
+                    <th>Particular</th>
+                    <th>Qty</th>
+                    <th>Price</th>
+                    <th>Running</th>
+                    <th>Run Serial</th>
+                </tr>
+            </thead>
+
+            <tbody id="detailBody"></tbody>
+        </table>
+
+    </div>
+    </div>  
 <!-- SCRIPT -->
 <script>
 let currentInvoiceNum = null;    
@@ -97,6 +105,20 @@ function formatDate(d) {
     const date = new Date(d);
     return date.toLocaleDateString('en-GB');
 }
+document.addEventListener('click', function (e) {
+
+    const link = e.target.closest('.invoice-link');
+    if (!link) return;
+
+    e.preventDefault();
+
+    const invoiceNum = link.dataset.invoice;
+
+    console.log("👉 clicked invoice:", invoiceNum);
+
+    closeModal();
+    openDetailModal(invoiceNum);
+});
 
 function openModal(type) {
 
@@ -116,10 +138,13 @@ function openModal(type) {
                     
                     <tr style="background:${row.in_inventory ? 'yellow' : 'transparent'}">
                         <td>${row.sale_invoice_id}</td>
-                        <td>
-                            <a href="/deliveryInventory/invoiceDetail?invoice_num=${encodeURIComponent(row.invoice_num)}">
-                                ${row.invoice_num}
-                            </a>
+    <td>
+        <a href="#"
+           class="invoice-link"
+           data-invoice="${row.invoice_num}">
+            ${row.invoice_num}
+        </a>
+    </td>
                         </td>
                         <td>${row.partner || ''}</td>
                         <td>${formatDate(row.invoice_date)}</td>
@@ -136,33 +161,30 @@ function closeModal() {
 }
 
 function openDetailModal(invoiceNum) {
-    console.log("👉 openDetailModal called:", invoiceNum);
+    console.log("👉 opening detail modal for invoice: reached");
+
+    closeModal(); // 👈 add this line
+
+    console.log("👉 loading detail:", invoiceNum);
 
     currentInvoiceNum = invoiceNum;
 
+    document.getElementById('detailTitle').innerText =
+        "Invoice: " + invoiceNum;
 
-    const modal = document.getElementById('detailModal');
-    if (!modal) {
-        console.error("❌ detailModal not found");
-        return;
-    }
+    document.getElementById('detailBody').innerHTML =
+        '<tr><td colspan="8">Loading...</td></tr>';
 
-    modal.style.display = 'block';
-    document.getElementById('detailTitle').innerText = "Invoice: " + invoiceNum;
-
-    fetch(`/deliveryInventory/invoice-detail?invoice_num=${encodeURIComponent(invoiceNum)}`)
-        .then(res => {
-            return res.json();
-        })
+    fetch(`/deliveryInventory/invoiceDetail?invoice_num=${encodeURIComponent(invoiceNum)}`)
+        .then(res => res.json())
         .then(data => {
-            console.log("👉 data:", data);
 
             let html = '';
 
             data.forEach(item => {
                 html += `
                     <tr>
-                        <td>${currentInvoiceNum}</td>
+                        <td>${invoiceNum}</td>
                         <td>${item.invoice_detail_id}</td>
                         <td>${item.product_id}</td>
                         <td>${item.particular}</td>
@@ -175,9 +197,6 @@ function openDetailModal(invoiceNum) {
             });
 
             document.getElementById('detailBody').innerHTML = html;
-        })
-        .catch(err => {
-            console.error("❌ fetch error:", err);
         });
 }
 
