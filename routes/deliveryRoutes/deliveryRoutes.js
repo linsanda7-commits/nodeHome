@@ -6,4 +6,6 @@ router.get('/', deliveryController.getSummary);
 router.get('/invoice-list', deliveryController.getInvoiceList);
 router.get('/invoiceDetail', deliveryController.getInvoiceDetail);
 
+router.post('/process-invoice', deliveryController.processInvoice);
+
 module.exports = router;

@@ -170,8 +170,6 @@ async function processInvoice(invoice_num) {
         }
 
         await connection.commit();
-        connection.release();
-
         return { success: true };
     } catch (err) {
         await connection.rollback();

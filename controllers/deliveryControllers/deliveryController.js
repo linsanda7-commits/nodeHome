@@ -38,7 +38,7 @@ exports.getInvoiceDetail = async (req, res) => {
 
 exports.processInvoice = async (req, res) => {
     console.log("👉 controller processInvoice request with body:", req.body);
-    const { invoice_num } = req.body;   
+    const { invoice_num } = req.query;   
     try {
         await deliveryService.processInvoice(invoice_num);
         res.json({ success: true });
