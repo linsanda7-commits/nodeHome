@@ -1,0 +1,82 @@
+// models/productionOrderModel.js
+const db = require('./db');
+
+// Use existing `po2` table as production orders and `po2_detail` as details
+async function getAllOrders() {
+  const sql = `
+    SELECT
+      po.production_order_id AS id,
+      po.production_no,
+      po.factory_id,
+      po.planned_start_date AS production_date,
+      po.status,
+      po.remark,
+      COALESCE(SUM(pod.qty_ordered), 0) AS total_qty
+    FROM production_order AS po
+    LEFT JOIN production_order_detail AS pod
+      ON po.production_order_id = pod.production_order_id
+    GROUP BY po.production_order_id, po.production_no, po.factory_id, po.planned_start_date, po.status, po.remark
+    ORDER BY po.production_order_id DESC
+  `;
+  return await db.query(sql);
+}
+
+async function getDetailsByOrderIds(orderIds) {
+  if (!orderIds || orderIds.length === 0) return [];
+  const placeholders = orderIds.map(() => '?').join(',');
+  const sql = `SELECT production_order_detail_id AS id, production_order_id, product_id AS item_code, qty_ordered AS planned_qty, qty_completed AS produced_qty FROM production_order_detail WHERE production_order_id IN (${placeholders})`;
+  return await db.query(sql, orderIds);
+}
+
+async function createOrderWithDetails(orderData, detailRows) {
+  const conn = await db.getConnection();
+  try {
+    await conn.beginTransaction();
+
+    const insertOrderSql = `
+      INSERT INTO production_order
+        (production_no, factory_id, planned_start_date, planned_finish_date, actual_finish_date, status, source_type, source_id, remark)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `;
+
+    const orderResult = await conn.query(insertOrderSql, [
+      orderData.production_no,
+      orderData.factory_id,
+      orderData.planned_start_date || null,
+      orderData.planned_finish_date || null,
+      orderData.actual_finish_date || null,
+      orderData.status || null,
+      orderData.source_type || null,
+      orderData.source_id || null,
+      orderData.remark || null
+    ]);
+
+    const orderId = orderResult.insertId;
+
+    const insertDetailSql = `
+      INSERT INTO production_order_detail
+        (production_order_id, product_id, qty_ordered, qty_completed)
+      VALUES (?, ?, ?, ?)
+    `;
+
+    for (const detail of detailRows) {
+      if (!detail.product_id) continue;
+      await conn.query(insertDetailSql, [
+        orderId,
+        detail.product_id,
+        detail.qty_ordered || 0,
+        detail.qty_completed || 0
+      ]);
+    }
+
+    await conn.commit();
+    return orderId;
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
+  }
+}
+
+module.exports = { getAllOrders, getDetailsByOrderIds, createOrderWithDetails };

@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>Production Orders</title>
+    <style>
+        body { font-family: Arial, sans-serif; background:#f8f9fa; margin:0; padding:20px }
+        .nav { margin-bottom:12px }
+        .nav button { padding:8px 12px; margin-right:6px; background:#007bff; color:#fff; border:none; cursor:pointer }
+        table { width:100%; border-collapse:collapse; background:#fff }
+        th, td { border:1px solid #ddd; padding:8px; text-align:left }
+        th { background:#f1f1f1 }
+        .small { font-size:0.9em; color:#666 }
+        .btn { padding:6px 10px; background:#28a745; color:#fff; border:none; cursor:pointer }
+
+        /* Modal */
+        .modal { display:none; position:fixed; z-index:10; left:0; top:0; width:100%; height:100%; background:rgba(0,0,0,0.5) }
+        .modal-content { background:#fff; margin:6% auto; padding:16px; width:90%; max-width:900px; border-radius:4px }
+        .close { float:right; color:#333; font-size:20px; cursor:pointer }
+        .detail-table { margin-top:12px }
+    </style>
+</head>
+<body>
+    <div class="nav">
+        <button onclick="location.href='/'">Home</button>
+        <button onclick="location.href='/productionOrders'">Production Orders</button>
+        <button onclick="location.href='/productionOrders/create'">New Production Order</button>
+    </div>
+
+    <h1>Production Orders</h1>
+    <p class="small">List of production orders and quick access to item-level details.</p>
+
+    <table>
+        <thead>
+            <tr>
+                <th>#</th>
+                <th>Production No</th>
+                <th>Date</th>
+                <th>Status</th>
+                <th>Qty</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            <% if (orders && orders.length) { %>
+                <% orders.forEach(function(o, idx){ %>
+                    <tr>
+                        <td><%= idx+1 %></td>
+                        <td><%= o.production_no || o.id %></td>
+                        <td><%= o.production_date ? o.production_date.toISOString().slice(0,10) : '' %></td>
+                        <td><%= o.status || '' %></td>
+                        <td><%= o.quantity != null ? o.quantity : '' %></td>
+                        <td>
+                            <button class="btn" onclick="viewDetails('<%= o.id %>')">View Details</button>
+                        </td>
+                    </tr>
+                <% }) %>
+            <% } else { %>
+                <tr><td colspan="6">No production orders found.</td></tr>
+            <% } %>
+        </tbody>
+    </table>
+
+    <!-- Details modal -->
+    <div id="detailsModal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="closeModal()">&times;</span>
+            <h2>Production Order Details</h2>
+            <div id="orderInfo" class="small"></div>
+            <table class="detail-table" id="detailsTable">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Item Code</th>
+                        <th>Description</th>
+                        <th>Planned Qty</th>
+                        <th>Produced Qty</th>
+                        <th>UoM</th>
+                    </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        // detailsByOrder should be supplied by the controller as an object
+        // keyed by order id: { "1": [ { item_code:'', description:'', planned_qty:0, produced_qty:0 }, ... ] }
+        const detailsByOrder = <%- JSON.stringify(typeof detailsByOrder !== 'undefined' ? detailsByOrder : {}) %> || {};
+        const ordersMap = {};
+        <% if (orders && orders.length) { %>
+            <% orders.forEach(function(o){ %>
+                ordersMap['<%= o.id %>'] = { production_no: '<%= o.production_no || '' %>', date: '<%= o.production_date ? o.production_date.toISOString().slice(0,10) : '' %>', status: '<%= o.status || '' %>' };
+            <% }) %>
+        <% } %>
+
+        function viewDetails(orderId) {
+            const modal = document.getElementById('detailsModal');
+            const tbody = document.querySelector('#detailsTable tbody');
+            tbody.innerHTML = '';
+
+            const info = ordersMap[orderId] || {};
+            document.getElementById('orderInfo').textContent = 'Production: ' + (info.production_no || orderId) + ' — Date: ' + (info.date || '') + ' — Status: ' + (info.status || '');
+
+            const details = detailsByOrder[orderId] || [];
+            if (details.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6">No detail lines for this order.</td></tr>';
+            } else {
+                details.forEach(function(d, i){
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = '<td>' + (i+1) + '</td>' +
+                                   '<td>' + (d.item_code || d.code || '') + '</td>' +
+                                   '<td>' + (d.description || d.item_desc || '') + '</td>' +
+                                   '<td>' + (d.planned_qty != null ? d.planned_qty : (d.qty || '')) + '</td>' +
+                                   '<td>' + (d.produced_qty != null ? d.produced_qty : (d.done_qty || '')) + '</td>' +
+                                   '<td>' + (d.uom || '') + '</td>';
+                    tbody.appendChild(tr);
+                });
+            }
+
+            modal.style.display = 'block';
+        }
+
+        function closeModal() { document.getElementById('detailsModal').style.display = 'none'; }
+
+        // close modal on background click
+        window.addEventListener('click', function(e){
+            const modal = document.getElementById('detailsModal');
+            if (e.target === modal) closeModal();
+        });
+    </script>
+</body>
+</html>
