@@ -28,6 +28,22 @@
     form div {
         margin-bottom: 10px;
     }
+		.form-row {
+			display: grid;
+			grid-template-columns: repeat(3, 1fr);
+			gap: 20px;
+		}
+
+		.form-group {
+			display: flex;
+			align-items: center;
+		}
+
+		.form-group label {
+			width: 150px;
+			margin-right: 10px;
+		}
+
 
     label {
         display: inline-block;
@@ -218,7 +234,9 @@
 
     <h1>Create New Loading</h1>
     <form action="/delivery/create" method="POST">
-        <div>
+<div class="form-row">
+    <div class="form-group">
+		<div>
             <label for="truckId">Customer:</label>
             <select name="truckId" id="truckId" required>
                 <% trucks.forEach(truck => { %>
@@ -228,27 +246,41 @@
                     <% }); %>
             </select>
         </div>
+	</div>
+	 <div class="form-group">
         <div>
             <label for="startTime">Start Time:</label>
             <input type="datetime-local" name="startTime" id="startTime" required>
         </div>
-        <div>
+	</div>
+	<div class="form-group">
+		<div>
             <label for="endTime">End Time:</label>
             <input type="datetime-local" name="endTime" id="endTime" required>
         </div>
+	</div>
 
         <div class="total-weight-container">
             <label for="totalLoadedWeightKG">Total Loaded Weight (KG):</label>
             <input value = "0" type="number" step="0.01" name="totalLoadedWeightKG" id="totalLoadedWeightKG" readonly>
         </div>
-
+	<div class="form-group">	
+		<div>
+			<label for="location">Location:</label>
+			<select name="location" id="location">
+			<option value="1">1</option>
+			<option value="9" selected>9</option>
+		</select>
+		</div>
+	</div>
+</div>
         <h2>Select Cargo from Sale Invoices</h2>
         <div>
             <label for="invoiceDate">Invoice Date:</label>
             <input type="date" id="invoiceDate">
             <button type="button" id="loadInvoicesBtn">Load Invoices</button>
         </div>
-
+	</div>
 		<!-- Modal -->
 		<div id="invoiceModal">
 			    <div class="modal-header">

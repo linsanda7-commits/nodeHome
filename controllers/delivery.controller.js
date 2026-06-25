@@ -41,12 +41,13 @@ const deliveryController = {
         //first add to delieries table
         //then save to deliveryItems
         //redirect
-        const { truckId, startTime, endTime, totalLoadedWeightKG, invoiceIds } = req.body;
+        const { truckId, startTime, endTime, totalLoadedWeightKG, location,invoiceIds } = req.body;
         try {
             const deliveryId = await DeliveryModel.createDelivery({
                 TruckID: truckId,
                 StartTime: startTime,
                 EndTime: endTime,
+                LocationID: location, // Add LocationID to the delivery record
                 TotalLoadedWeightKG: totalLoadedWeightKG 
             });
 
@@ -126,7 +127,10 @@ const deliveryController = {
 		    // Convert datetime to string formatted for datetime-local input
 		    const formattedStart = moment(deliveryData.delivery.StartTime).tz('Asia/Yangon').format('YYYY-MM-DDTHH:mm');
 		    const formattedEnd = deliveryData.delivery.EndTime ? moment(deliveryData.delivery.EndTime).tz('Asia/Yangon').format('YYYY-MM-DDTHH:mm') : '';
+            console.log("showEditForm - Delivery Data:", deliveryData);
 
+            console.log(deliveryData.delivery.Location);
+            console.log(typeof deliveryData.delivery.Location);
 
             if (deliveryData && deliveryData.delivery) {
                 res.render('delivery_edit_form', {
@@ -150,7 +154,7 @@ const deliveryController = {
 
     async processUpdateForm(req, res) {
         const deliveryId = req.params.id;
-	    const { truckId, startTime, endTime, totalLoadedWeightKG, deliveryStatus, invoiceIds } = req.body; // <--- ADD invoiceIds here
+	    const { truckId, startTime, endTime, totalLoadedWeightKG, deliveryStatus, location, invoiceIds } = req.body; // <--- ADD invoiceIds here
 
         try {
             await DeliveryModel.updateDelivery({
@@ -159,7 +163,8 @@ const deliveryController = {
                 StartTime: startTime,
                 EndTime: endTime,
                 TotalLoadedWeightKG:  parseFloat(totalLoadedWeightKG),
-                DeliveryStatus: deliveryStatus // Pass DeliveryStatus
+                DeliveryStatus: deliveryStatus, // Pass DeliveryStatus
+                Location: location // Pass Location
             });
 
             await DeliveryModel.deleteDeliveryItems(deliveryId);

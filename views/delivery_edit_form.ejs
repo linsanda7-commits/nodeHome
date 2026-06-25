@@ -197,6 +197,13 @@
             <label for="totalLoadedWeightKG">Total Loaded Weight (KG):</label>
             <input type="number" step="0.01" name="totalLoadedWeightKG" id="totalLoadedWeightKG" value="<%= delivery.TotalLoadedWeightKG %>" readonly>
         </div>
+        <div class="location-container">
+            <label for="location">Location:</label>
+            <select name="location" id="location">
+                <option value="1" <%= delivery.Location == 1 ? 'selected' : '' %>>1</option>
+                <option value="9" <%= delivery.Location == 9 ? 'selected' : '' %>>9</option>
+            </select>
+        </div>
 		<div class="status-container">
 		    <label for="deliveryStatus">Delivery Status:</label>
 		    <select name="deliveryStatus" id="deliveryStatus">

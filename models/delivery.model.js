@@ -11,8 +11,8 @@ const DeliveryModel = {
             const now = moment().tz('Asia/Yangon').format('YYYY-MM-DD HH:mm:ss');
 
             const result = await db.query(
-                'INSERT INTO deliveries (TruckID, StartTime, EndTime, TotalLoadedWeightKG, DeliveryStatus, UpdatedAt) VALUES (?, ?, ?, ?, ?, ?)',
-                [deliveryData.TruckID, deliveryData.StartTime, deliveryData.EndTime, deliveryData.TotalLoadedWeightKG, deliveryStatus, now]
+                'INSERT INTO deliveries (TruckID, StartTime, EndTime, TotalLoadedWeightKG, Location,DeliveryStatus, UpdatedAt) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                [deliveryData.TruckID, deliveryData.StartTime, deliveryData.EndTime, deliveryData.TotalLoadedWeightKG, deliveryData.LocationID, deliveryStatus, now]
             );
             console.log('Insert result:', result);
             return result.insertId;
@@ -165,7 +165,7 @@ const DeliveryModel = {
     async getDailyDeliveriesWithItems(startDate, endDate) {
         try {
             const deliveries = await db.query(
-                'SELECT d.DeliveryID, d.TruckID, d.StartTime, d.EndTime, d.TotalLoadedWeightKG, d.DeliveryStatus, d.UpdatedAt, v.partner_id as TruckNumber ' +
+                'SELECT d.DeliveryID, d.TruckID, d.StartTime, d.EndTime, d.TotalLoadedWeightKG, d.DeliveryStatus, d.UpdatedAt, d.Location, v.partner_id as TruckNumber ' +
                 'FROM deliveries d ' +
                 'JOIN vendor1 v ON d.TruckID = v.vendor1_id ' +
                 'WHERE d.StartTime >= ? AND d.StartTime <= ? ORDER BY d.StartTime DESC',
@@ -193,7 +193,7 @@ const DeliveryModel = {
     async getDeliveryWithItems(deliveryId) {
         try {
             const delivery = await db.query(
-                'SELECT DeliveryID, TruckID, StartTime, EndTime, TotalLoadedWeightKG, DeliveryStatus FROM deliveries WHERE DeliveryID = ?',
+                'SELECT DeliveryID, TruckID, StartTime, EndTime, TotalLoadedWeightKG, DeliveryStatus, Location FROM deliveries WHERE DeliveryID = ?',
                 [deliveryId]
             );
             const items = await db.query(
@@ -213,8 +213,8 @@ const DeliveryModel = {
         try {
             // Updated to include DeliveryStatus and rely on DB for UpdatedAt
             await db.query(
-                'UPDATE deliveries SET TruckID = ?, StartTime = ?, EndTime = ?, TotalLoadedWeightKG = ?, DeliveryStatus = ? WHERE DeliveryID = ?',
-                [deliveryData.TruckID, deliveryData.StartTime, deliveryData.EndTime, deliveryData.TotalLoadedWeightKG, deliveryData.DeliveryStatus, deliveryData.DeliveryID]
+                'UPDATE deliveries SET TruckID = ?, StartTime = ?, EndTime = ?, TotalLoadedWeightKG = ?, DeliveryStatus = ?, Location = ? WHERE DeliveryID = ?',
+                [deliveryData.TruckID, deliveryData.StartTime, deliveryData.EndTime, deliveryData.TotalLoadedWeightKG, deliveryData.DeliveryStatus, deliveryData.Location, deliveryData.DeliveryID]
             );
         } catch (error) {
             console.error('Error updating delivery:', error);
