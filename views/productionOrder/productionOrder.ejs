@@ -37,6 +37,8 @@
                 <th>Production No</th>
                 <th>Date</th>
                 <th>Status</th>
+                <th>Factory ID</th>
+                <th>Product ID</th>
                 <th>Qty</th>
                 <th>Actions</th>
             </tr>
@@ -49,6 +51,8 @@
                         <td><%= o.production_no || o.id %></td>
                         <td><%= o.production_date ? o.production_date.toISOString().slice(0,10) : '' %></td>
                         <td><%= o.status || '' %></td>
+                        <td><%= o.factory_id || '' %></td>
+                        <td><%= o.product_ids || '' %></td>
                         <td><%= o.quantity != null ? o.quantity : '' %></td>
                         <td>
                             <button class="btn" onclick="viewDetails('<%= o.id %>')">View Details</button>
@@ -56,7 +60,7 @@
                     </tr>
                 <% }) %>
             <% } else { %>
-                <tr><td colspan="6">No production orders found.</td></tr>
+                <tr><td colspan="8">No production orders found.</td></tr>
             <% } %>
         </tbody>
     </table>
@@ -71,6 +75,7 @@
                 <thead>
                     <tr>
                         <th>#</th>
+                        <th>Product ID</th>
                         <th>Item Code</th>
                         <th>Description</th>
                         <th>Planned Qty</th>
@@ -104,11 +109,12 @@
 
             const details = detailsByOrder[orderId] || [];
             if (details.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="6">No detail lines for this order.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="7">No detail lines for this order.</td></tr>';
             } else {
                 details.forEach(function(d, i){
                     const tr = document.createElement('tr');
                     tr.innerHTML = '<td>' + (i+1) + '</td>' +
+                                   '<td>' + (d.product_id || d.item_code || d.code || '') + '</td>' +
                                    '<td>' + (d.item_code || d.code || '') + '</td>' +
                                    '<td>' + (d.description || d.item_desc || '') + '</td>' +
                                    '<td>' + (d.planned_qty != null ? d.planned_qty : (d.qty || '')) + '</td>' +

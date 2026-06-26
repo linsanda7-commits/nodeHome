@@ -33,7 +33,7 @@ module.exports = {
         detailsByOrder[key].push(d);
       });
 
-      res.render('productionOrder', { orders, detailsByOrder });
+      res.render('productionOrder/productionOrder', { orders, detailsByOrder });
     } catch (err) {
       console.error('productionOrderController error:', err);
       res.status(500).send('Error fetching production orders');
@@ -43,7 +43,8 @@ module.exports = {
   showCreateForm: async (req, res) => {
     try {
       const statuses = ['OPEN', 'IN_PROGRESS', 'PARTIAL', 'COMPLETED', 'CANCELLED'];
-      res.render('productionOrderForm', { statuses });
+      const productionNo = await productionOrderModel.getNextProductionNo();
+      res.render('productionOrder/productionOrderForm', { statuses, productionNo });
     } catch (err) {
       console.error('productionOrderController showCreateForm error:', err);
       res.status(500).send('Error loading production order form');
@@ -67,8 +68,10 @@ module.exports = {
         qty_completed
       } = req.body;
 
+      const generatedProductionNo = await productionOrderModel.getNextProductionNo();
+
       const orderData = {
-        production_no,
+        production_no: production_no || generatedProductionNo,
         factory_id,
         planned_start_date: planned_start_date || null,
         planned_finish_date: planned_finish_date || null,

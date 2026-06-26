@@ -11,6 +11,7 @@ async function getAllOrders() {
       po.planned_start_date AS production_date,
       po.status,
       po.remark,
+      GROUP_CONCAT(DISTINCT pod.product_id ORDER BY pod.product_id SEPARATOR ', ') AS product_ids,
       COALESCE(SUM(pod.qty_ordered), 0) AS total_qty
     FROM production_order AS po
     LEFT JOIN production_order_detail AS pod
@@ -24,8 +25,25 @@ async function getAllOrders() {
 async function getDetailsByOrderIds(orderIds) {
   if (!orderIds || orderIds.length === 0) return [];
   const placeholders = orderIds.map(() => '?').join(',');
-  const sql = `SELECT production_order_detail_id AS id, production_order_id, product_id AS item_code, qty_ordered AS planned_qty, qty_completed AS produced_qty FROM production_order_detail WHERE production_order_id IN (${placeholders})`;
+  const sql = `SELECT production_order_detail_id AS id, production_order_id, product_id AS product_id, product_id AS item_code, qty_ordered AS planned_qty, qty_completed AS produced_qty FROM production_order_detail WHERE production_order_id IN (${placeholders})`;
   return await db.query(sql, orderIds);
+}
+
+async function getNextProductionNo(date = new Date()) {
+  const yyyy = date.getFullYear();
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const dd = String(date.getDate()).padStart(2, '0');
+  const datePrefix = `${yyyy}${mm}${dd}`;
+
+  const sql = `
+    SELECT COUNT(*) AS total
+    FROM production_order
+    WHERE production_no LIKE ?
+  `;
+
+  const rows = await db.query(sql, [`${datePrefix}%`]);
+  const count = Number((rows && rows[0] && rows[0].total) || 0);
+  return `${datePrefix}${count + 1}`;
 }
 
 async function createOrderWithDetails(orderData, detailRows) {
@@ -79,4 +97,4 @@ async function createOrderWithDetails(orderData, detailRows) {
   }
 }
 
-module.exports = { getAllOrders, getDetailsByOrderIds, createOrderWithDetails };
+module.exports = { getAllOrders, getDetailsByOrderIds, getNextProductionNo, createOrderWithDetails };
