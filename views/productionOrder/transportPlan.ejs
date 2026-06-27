@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>SCM Transport Plan View</title>
+    <style>
+        :root {
+            --bg: #f4f6f8;
+            --panel: #ffffff;
+            --text: #1f2937;
+            --muted: #6b7280;
+            --line: #d7dde5;
+            --primary: #0f766e;
+            --accent: #2563eb;
+        }
+
+        * { box-sizing: border-box; }
+        body { margin: 0; padding: 24px; font-family: Arial, Helvetica, sans-serif; background: linear-gradient(180deg, #eef2f7 0%, var(--bg) 100%); color: var(--text); }
+        .shell { max-width: 1400px; margin: 0 auto; }
+        .nav { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
+        .nav button { border: 0; border-radius: 10px; padding: 10px 14px; cursor: pointer; background: #374151; color: #fff; }
+        .nav button.primary { background: var(--primary); }
+        .hero { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 18px; }
+        .hero h1 { margin: 0; font-size: 30px; }
+        .hero p { margin: 6px 0 0; color: var(--muted); }
+        .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
+        .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; box-shadow: 0 8px 20px rgba(15, 23, 42, 0.05); }
+        .stat .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; }
+        .stat .value { margin-top: 6px; font-size: 22px; font-weight: 700; }
+        .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 12px 24px rgba(15, 23, 42, 0.05); overflow: hidden; }
+        .panel-header { padding: 16px 18px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+        .panel-header h2 { margin: 0; font-size: 18px; }
+        .small { color: var(--muted); font-size: 13px; }
+        .table-wrap { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; min-width: 1100px; }
+        th, td { border-bottom: 1px solid var(--line); padding: 12px 10px; text-align: left; vertical-align: top; font-size: 14px; }
+        th { background: #f9fafb; color: #374151; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; }
+        .badge { display: inline-flex; align-items: center; padding: 5px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+        .planned { background: #dbeafe; color: #1d4ed8; }
+        .loading { background: #fde68a; color: #92400e; }
+        .on_route { background: #d1fae5; color: #065f46; }
+        .completed { background: #dcfce7; color: #15803d; }
+        .cancelled { background: #fee2e2; color: #b91c1c; }
+        .action-btn { border: 0; border-radius: 8px; padding: 9px 14px; background: var(--accent); color: #fff; cursor: pointer; }
+        .empty { text-align: center; padding: 30px 16px; color: var(--muted); }
+        .modal { display: none; position: fixed; inset: 0; z-index: 20; background: rgba(15, 23, 42, 0.55); padding: 24px; }
+        .modal-content { max-width: 1100px; margin: 3vh auto 0; background: #fff; border-radius: 16px; overflow: hidden; box-shadow: 0 20px 50px rgba(0,0,0,0.18); }
+        .modal-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 18px; border-bottom: 1px solid var(--line); }
+        .close { border: 0; background: transparent; font-size: 22px; cursor: pointer; color: var(--muted); }
+        .modal-body { padding: 18px; }
+        .details-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+        .detail-card { border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: #fafafa; }
+        .detail-card .label { display: block; color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+        .detail-card .value { font-weight: 700; word-break: break-word; }
+        @media (max-width: 1100px) { .stats, .details-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+        @media (max-width: 700px) { body { padding: 14px; } .hero { flex-direction: column; align-items: flex-start; } .stats, .details-grid { grid-template-columns: 1fr; } .modal { padding: 10px; } }
+    </style>
+</head>
+<body>
+<%
+    const transportPlans = Array.isArray(plans) ? plans : [];
+    const jobsLookup = (typeof planJobsByPlan !== 'undefined' && planJobsByPlan) ? planJobsByPlan : {};
+
+    function toText(value) {
+        if (value === null || value === undefined || value === '') return '';
+        if (value instanceof Date) return value.toISOString().slice(0, 10);
+        if (typeof value === 'number') return String(value);
+        return String(value);
+    }
+
+    function toDate(value) {
+        if (!value) return '';
+        const date = value instanceof Date ? value : new Date(value);
+        return Number.isNaN(date.getTime()) ? toText(value) : date.toISOString().slice(0, 10);
+    }
+
+    function badgeClass(status) {
+        const key = String(status || 'PLANNED').toLowerCase();
+        if (key === 'on_route') return 'on_route';
+        if (key === 'loading') return 'loading';
+        if (key === 'completed') return 'completed';
+        if (key === 'cancelled') return 'cancelled';
+        return 'planned';
+    }
+%>
+
+<div class="shell">
+    <div class="nav">
+        <button onclick="location.href='/productionOrders'">Home</button>
+        <button class="primary" onclick="location.href='/productionOrders/transport-plan/form'">New SCM Transport Plan</button>
+    </div>
+
+    <div class="hero">
+        <div>
+            <h1>SCM Transport Plan Schedule</h1>
+            <p>Central dispatch scheduling for active SCM transport jobs.</p>
+        </div>
+    </div>
+
+    <div class="stats">
+        <div class="stat"><div class="label">Total Plans</div><div class="value"><%= transportPlans.length %></div></div>
+        <div class="stat"><div class="label">Active Plans</div><div class="value"><%= transportPlans.filter(plan => !['COMPLETED', 'CANCELLED'].includes(String(plan.status || '').toUpperCase())).length %></div></div>
+        <div class="stat"><div class="label">Completed Plans</div><div class="value"><%= transportPlans.filter(plan => String(plan.status || '').toUpperCase() === 'COMPLETED').length %></div></div>
+        <div class="stat"><div class="label">Assigned Jobs</div><div class="value"><%= transportPlans.reduce((sum, plan) => sum + ((jobsLookup[String(plan.transport_plan_id)] || []).length), 0) %></div></div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Transport Plans</h2>
+                <div class="small">Each row is one SCM transport schedule in transport_plan with linked jobs from transport_plan_job.</div>
+            </div>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Plan No</th>
+                        <th>Vehicle / Operator</th>
+                        <th>Date</th>
+                        <th>Route</th>
+                        <th>Dispatch / Return</th>
+                        <th>Status</th>
+                        <th>Assignments</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <% if (transportPlans.length) { %>
+                        <% transportPlans.forEach(function(plan, idx) { %>
+                            <% const planId = plan.transport_plan_id; const linkedJobs = jobsLookup[String(planId)] || []; %>
+                            <tr>
+                                <td><%= idx + 1 %></td>
+                                <td>
+                                    <div><strong><%= toText(plan.plan_no || ('#' + planId)) %></strong></div>
+                                    <div class="small">By <%= toText(plan.created_by) %></div>
+                                </td>
+                                <td>
+                                    <div><strong>Vehicle:</strong> <%= toText(plan.truck_id) %></div>
+                                    <div><strong>Operator:</strong> <%= toText(plan.driver_id) %></div>
+                                </td>
+                                <td><%= toDate(plan.plan_date) %></td>
+                                <td>
+                                    <div><strong>From:</strong> <%= toText(plan.start_location) %></div>
+                                    <div><strong>To:</strong> <%= toText(plan.end_location) %></div>
+                                </td>
+                                <td>
+                                    <div><strong>Dispatch:</strong> <%= toText(plan.departure_time ? new Date(plan.departure_time).toISOString().slice(0,16).replace('T',' ') : '') %></div>
+                                    <div><strong>Return:</strong> <%= toText(plan.estimated_return_time ? new Date(plan.estimated_return_time).toISOString().slice(0,16).replace('T',' ') : '') %></div>
+                                </td>
+                                <td><span class="badge <%= badgeClass(plan.status) %>"><%= toText(plan.status || 'PLANNED') %></span></td>
+                                <td><%= linkedJobs.length %></td>
+                                <td><button type="button" class="action-btn" onclick="showPlanDetails('<%= String(planId) %>')">View Details</button></td>
+                            </tr>
+                        <% }) %>
+                    <% } else { %>
+                        <tr><td colspan="9" class="empty">No transport plans found.</td></tr>
+                    <% } %>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div id="detailsModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <div>
+                <h3 id="modalTitle">SCM Transport Plan Details</h3>
+                <div class="small" id="modalSubtitle"></div>
+            </div>
+            <button class="close" type="button" onclick="closeModal()">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="details-grid" id="planSummary"></div>
+            <div class="panel" style="box-shadow:none; border-radius:12px;">
+                <div class="panel-header" style="border-bottom:1px solid var(--line); border-radius:12px 12px 0 0;">
+                    <div>
+                        <h2 style="font-size:16px;">Assigned SCM Jobs</h2>
+                        <div class="small">Rows from transport_plan_job.</div>
+                    </div>
+                </div>
+                <div class="table-wrap">
+                    <table style="min-width: 820px;">
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>SCM Job No</th>
+                                <th>Source / Job Type</th>
+                                <th>Sequence No</th>
+                                <th>Qty Assigned</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="detailBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const plans = <%- JSON.stringify(transportPlans || []) %>;
+    const planJobsByPlan = <%- JSON.stringify(jobsLookup || {}) %>;
+
+    function escapeHtml(value) {
+        return String(value == null ? '' : value)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/\"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function findPlan(planId) {
+        return plans.find(function(plan) {
+            return String(plan.transport_plan_id) === String(planId);
+        }) || null;
+    }
+
+    function showPlanDetails(planId) {
+        const plan = findPlan(planId);
+        const details = planJobsByPlan[String(planId)] || [];
+        const modal = document.getElementById('detailsModal');
+        const summary = document.getElementById('planSummary');
+        const body = document.getElementById('detailBody');
+        if (!plan) return;
+
+        document.getElementById('modalTitle').textContent = 'SCM Transport Plan ' + (plan.plan_no || planId);
+        document.getElementById('modalSubtitle').textContent = 'Vehicle: ' + (plan.truck_id || '') + ' | Operator: ' + (plan.driver_id || '') + ' | Status: ' + (plan.status || 'PLANNED');
+
+        summary.innerHTML = [
+            ['Plan No', plan.plan_no || planId],
+            ['Plan Date', plan.plan_date ? String(plan.plan_date).slice(0, 10) : ''],
+            ['Start Location', plan.start_location || ''],
+            ['End Location', plan.end_location || ''],
+            ['Dispatch', plan.departure_time ? String(plan.departure_time).slice(0, 16).replace('T', ' ') : ''],
+            ['Est. Return', plan.estimated_return_time ? String(plan.estimated_return_time).slice(0, 16).replace('T', ' ') : ''],
+            ['Created By', plan.created_by || ''],
+            ['Remark', plan.remark || '']
+        ].map(function(pair) {
+            return '<div class="detail-card"><span class="label">' + escapeHtml(pair[0]) + '</span><div class="value">' + escapeHtml(pair[1]) + '</div></div>';
+        }).join('');
+
+        if (!details.length) {
+            body.innerHTML = '<tr><td colspan="6" class="empty">No assigned jobs for this transport plan.</td></tr>';
+        } else {
+            body.innerHTML = details.map(function(detail, index) {
+                return '<tr>' +
+                    '<td>' + (index + 1) + '</td>' +
+                    '<td>' + escapeHtml(detail.job_no || ('#' + (detail.scm_job_id || ''))) + '</td>' +
+                    '<td>' + escapeHtml((detail.source_type || detail.job_type || '') + (detail.source_id != null ? ' #' + detail.source_id : '')) + '</td>' +
+                    '<td>' + escapeHtml(detail.sequence_no || '') + '</td>' +
+                    '<td>' + escapeHtml(detail.qty_assigned || '') + '</td>' +
+                    '<td>' + escapeHtml(detail.status || '') + '</td>' +
+                '</tr>';
+            }).join('');
+        }
+
+        modal.style.display = 'block';
+    }
+
+    function closeModal() {
+        document.getElementById('detailsModal').style.display = 'none';
+    }
+
+    window.addEventListener('click', function(event) {
+        const modal = document.getElementById('detailsModal');
+        if (event.target === modal) closeModal();
+    });
+</script>
+</body>
+</html>

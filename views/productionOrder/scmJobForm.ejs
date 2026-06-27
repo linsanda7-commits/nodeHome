@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>SCM Job Form</title>
+    <style>
+        :root {
+            --bg: #f5f7fb;
+            --panel: #ffffff;
+            --text: #1f2937;
+            --muted: #6b7280;
+            --line: #d7dde5;
+            --primary: #0f766e;
+            --danger: #b91c1c;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            padding: 24px;
+            background: linear-gradient(180deg, #eef2f7 0%, var(--bg) 100%);
+            color: var(--text);
+            font-family: Arial, Helvetica, sans-serif;
+        }
+
+        .shell { max-width: 1280px; margin: 0 auto; }
+        .nav { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+        .nav button, .primary, .secondary, .danger {
+            border: 0; border-radius: 10px; padding: 10px 14px; cursor: pointer;
+            transition: transform 0.12s ease, opacity 0.12s ease;
+        }
+        .nav button { background: #374151; color: #fff; }
+        .nav button.primary, .primary { background: var(--primary); color: #fff; }
+        .secondary { background: #6b7280; color: #fff; }
+        .danger { background: var(--danger); color: #fff; }
+        .nav button:hover, .primary:hover, .secondary:hover, .danger:hover { transform: translateY(-1px); opacity: 0.96; }
+        .hero { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 18px; }
+        .hero h1 { margin: 0; font-size: 30px; }
+        .hero p { margin: 6px 0 0; color: var(--muted); }
+        .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 12px 24px rgba(15, 23, 42, 0.05); overflow: hidden; }
+        .panel-header { padding: 16px 18px; border-bottom: 1px solid var(--line); }
+        .panel-header h2 { margin: 0; font-size: 18px; }
+        .panel-header .small, .small { color: var(--muted); font-size: 13px; }
+        form { padding: 18px; }
+        .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
+        .field { display: flex; flex-direction: column; gap: 6px; }
+        .field.full { grid-column: 1 / -1; }
+        label { font-weight: 700; font-size: 13px; }
+        input, select, textarea { width: 100%; border: 1px solid #cfd6de; border-radius: 10px; padding: 10px 12px; font-size: 14px; background: #fff; color: var(--text); }
+        textarea { min-height: 92px; resize: vertical; }
+        .section-title { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 22px 0 10px; }
+        .section-title h3 { margin: 0; font-size: 18px; }
+        table { width: 100%; border-collapse: collapse; min-width: 780px; }
+        th, td { border-bottom: 1px solid var(--line); padding: 10px; text-align: left; vertical-align: top; }
+        th { background: #f9fafb; color: #374151; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; }
+        .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+        .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+        @media (max-width: 1100px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+        @media (max-width: 700px) { body { padding: 14px; } .hero { flex-direction: column; align-items: flex-start; } .grid { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+<%
+    const resolvedJobTypes = Array.isArray(jobTypes) && jobTypes.length ? jobTypes : [
+        { value: 'PURCHASE_TRANSPORT', label: 'Transport - Purchase' },
+        { value: 'FACTORY_TRANSPORT', label: 'Transport - Factory' },
+        { value: 'PRODUCTION', label: 'Production Tracking' },
+        { value: 'RETURN_TRANSPORT', label: 'Transport - Return' },
+        { value: 'DELIVERY', label: 'Delivery' }
+    ];
+    const resolvedSourceTypes = Array.isArray(sourceTypes) && sourceTypes.length ? sourceTypes : ['COIL_PURCHASE', 'PURCHASE_INVOICE', 'PRODUCTION_ORDER', 'CUSTOMER_ORDER', 'WAREHOUSE', 'MANUAL'];
+    const resolvedStatuses = Array.isArray(statuses) && statuses.length ? statuses : ['OPEN', 'PARTIAL', 'COMPLETED', 'CANCELLED'];
+    const jobNoValue = typeof jobNo !== 'undefined' ? jobNo : '';
+    const defaultPlanned = typeof defaultPlannedDate !== 'undefined' ? defaultPlannedDate : '';
+%>
+<div class="shell">
+    <div class="nav">
+        <button onclick="location.href='/productionOrders'">Back to Production Orders</button>
+        <button onclick="location.href='/productionOrders/scm'">View SCM Jobs</button>
+    </div>
+
+    <div class="hero">
+        <div>
+            <h1>SCM Workflow Job</h1>
+            <p>Create a reusable workflow record using the <strong>scm_job</strong> and <strong>scm_job_detail</strong> tables.</p>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-header">
+            <h2>SCM Job Entry Form</h2>
+            <div class="small">Use a generic source reference so the same job table can track purchase, production, receive, and transport work.</div>
+        </div>
+
+        <form action="/productionOrders/scm/form" method="POST">
+            <div class="grid">
+                <div class="field">
+                    <label for="job_no">Job No</label>
+                    <input type="text" id="job_no" name="job_no" value="<%= jobNoValue %>" readonly>
+                </div>
+                <div class="field">
+                    <label for="job_type">Job Type</label>
+                    <select id="job_type" name="job_type" required>
+                        <option value="">Select job type</option>
+                        <% resolvedJobTypes.forEach(function(type) { %>
+                            <option value="<%= type.value || type %>"><%= (type.label || type).replace(/_/g, ' ') %></option>
+                        <% }); %>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="status">Status</label>
+                    <select id="status" name="status" required>
+                        <% resolvedStatuses.forEach(function(status) { %>
+                            <option value="<%= status %>" <%= status === 'OPEN' ? 'selected' : '' %>><%= status %></option>
+                        <% }); %>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="planned_date">Planned Date</label>
+                    <input type="date" id="planned_date" name="planned_date" value="<%= defaultPlanned %>">
+                </div>
+
+                <div class="field">
+                    <label for="due_date">Due Date</label>
+                    <input type="date" id="due_date" name="due_date">
+                </div>
+                <div class="field">
+                    <label for="source_type">Source Type</label>
+                    <select id="source_type" name="source_type">
+                        <option value="">Select source type</option>
+                        <% resolvedSourceTypes.forEach(function(type) { %>
+                            <option value="<%= type %>"><%= type.replace(/_/g, ' ') %></option>
+                        <% }); %>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="source_id">Source ID</label>
+                    <input type="number" id="source_id" name="source_id" min="0" placeholder="Linked document ID">
+                </div>
+                <div class="field">
+                    <label for="completion_percent">Completion %</label>
+                    <input type="number" id="completion_percent" name="completion_percent" min="0" max="100" step="0.01" value="0">
+                </div>
+
+                <div class="field">
+                    <label for="from_location_id">From Location ID</label>
+                    <input type="number" id="from_location_id" name="from_location_id" min="0">
+                </div>
+                <div class="field">
+                    <label for="to_location_id">To Location ID</label>
+                    <input type="number" id="to_location_id" name="to_location_id" min="0">
+                </div>
+                <div class="field">
+                    <label for="completed_at">Completed At</label>
+                    <input type="datetime-local" id="completed_at" name="completed_at">
+                </div>
+                <div class="field full">
+                    <label for="remark">Remark</label>
+                    <textarea id="remark" name="remark" rows="3" placeholder="Optional notes about the job"></textarea>
+                </div>
+            </div>
+
+            <div class="section-title">
+                <div>
+                    <h3>Detail Lines</h3>
+                    <div class="small">Add product requirements and how much has already been completed.</div>
+                </div>
+                <button type="button" class="secondary" onclick="addRow()">Add Line</button>
+            </div>
+
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th style="width: 40px;">#</th>
+                            <th>Product ID</th>
+                            <th>Qty Required</th>
+                            <th>Qty Completed</th>
+                            <th style="width: 120px;">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="detailRows">
+                        <tr>
+                            <td>1</td>
+                            <td><input type="text" name="product_id" required placeholder="Product code"></td>
+                            <td><input type="number" name="qty_required" step="0.0001" min="0" required value="0"></td>
+                            <td><input type="number" name="qty_completed" step="0.0001" min="0" value="0"></td>
+                            <td><button type="button" class="danger" onclick="removeRow(this)">Remove</button></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="actions">
+                <button type="submit" class="primary">Save SCM Job</button>
+                <button type="button" class="secondary" onclick="location.href='/productionOrders/scm'">Cancel</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+    function renumberRows() {
+        const rows = document.querySelectorAll('#detailRows tr');
+        rows.forEach(function(row, index) {
+            const firstCell = row.querySelector('td');
+            if (firstCell) firstCell.textContent = String(index + 1);
+        });
+    }
+
+    function addRow() {
+        const tbody = document.getElementById('detailRows');
+        const row = document.createElement('tr');
+        row.innerHTML = `
+            <td></td>
+            <td><input type="text" name="product_id" required placeholder="Product code"></td>
+            <td><input type="number" name="qty_required" step="0.0001" min="0" required value="0"></td>
+            <td><input type="number" name="qty_completed" step="0.0001" min="0" value="0"></td>
+            <td><button type="button" class="danger" onclick="removeRow(this)">Remove</button></td>
+        `;
+        tbody.appendChild(row);
+        renumberRows();
+    }
+
+    function removeRow(button) {
+        const row = button.closest('tr');
+        const tbody = document.getElementById('detailRows');
+        if (row && tbody.children.length > 1) {
+            row.remove();
+            renumberRows();
+        }
+    }
+</script>
+</body>
+</html>

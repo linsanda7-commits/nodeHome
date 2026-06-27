@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>SCM Job View</title>
+    <style>
+        :root {
+            --bg: #f4f6f8;
+            --panel: #ffffff;
+            --text: #1f2937;
+            --muted: #6b7280;
+            --line: #d7dde5;
+            --primary: #0f766e;
+            --accent: #2563eb;
+        }
+
+        * { box-sizing: border-box; }
+        body { margin: 0; padding: 24px; font-family: Arial, Helvetica, sans-serif; background: linear-gradient(180deg, #eef2f7 0%, var(--bg) 100%); color: var(--text); }
+        .shell { max-width: 1400px; margin: 0 auto; }
+        .nav { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
+        .nav button { border: 0; border-radius: 10px; padding: 10px 14px; cursor: pointer; background: #374151; color: #fff; }
+        .nav button.primary { background: var(--primary); }
+        .nav button:hover, .action-btn:hover { opacity: 0.96; transform: translateY(-1px); }
+        .hero { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 18px; }
+        .hero h1 { margin: 0; font-size: 30px; }
+        .hero p { margin: 6px 0 0; color: var(--muted); }
+        .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
+        .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; box-shadow: 0 8px 20px rgba(15, 23, 42, 0.05); }
+        .stat .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; }
+        .stat .value { margin-top: 6px; font-size: 22px; font-weight: 700; }
+        .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 12px 24px rgba(15, 23, 42, 0.05); overflow: hidden; }
+        .panel-header { padding: 16px 18px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+        .panel-header h2 { margin: 0; font-size: 18px; }
+        .panel-header .small, .small { color: var(--muted); font-size: 13px; }
+        .table-wrap { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; min-width: 1100px; }
+        th, td { border-bottom: 1px solid var(--line); padding: 12px 10px; text-align: left; vertical-align: top; font-size: 14px; }
+        th { background: #f9fafb; color: #374151; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; }
+        tbody tr:hover { background: #f8fbff; }
+        .badge { display: inline-flex; align-items: center; padding: 5px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+        .open { background: #dbeafe; color: #1d4ed8; }
+        .partial { background: #fef3c7; color: #b45309; }
+        .completed { background: #dcfce7; color: #15803d; }
+        .cancelled { background: #fee2e2; color: #b91c1c; }
+        .progress-track { width: 100%; height: 8px; background: #e5e7eb; border-radius: 999px; overflow: hidden; margin-top: 6px; }
+        .progress-bar { height: 100%; background: linear-gradient(90deg, var(--accent), var(--primary)); }
+        .action-btn { border: 0; border-radius: 8px; padding: 9px 14px; background: var(--accent); color: #fff; cursor: pointer; }
+        .empty { text-align: center; padding: 30px 16px; color: var(--muted); }
+        .modal { display: none; position: fixed; inset: 0; z-index: 20; background: rgba(15, 23, 42, 0.55); padding: 24px; }
+        .modal-content { max-width: 1100px; margin: 3vh auto 0; background: #fff; border-radius: 16px; overflow: hidden; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.18); }
+        .modal-header { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 16px 18px; border-bottom: 1px solid var(--line); }
+        .modal-header h3 { margin: 0; font-size: 18px; }
+        .close { border: 0; background: transparent; font-size: 22px; cursor: pointer; color: var(--muted); }
+        .modal-body { padding: 18px; }
+        .details-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+        .detail-card { border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: #fafafa; }
+        .detail-card .label { display: block; color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+        .detail-card .value { font-weight: 700; word-break: break-word; }
+        @media (max-width: 1100px) { .stats, .details-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+        @media (max-width: 700px) { body { padding: 14px; } .hero { flex-direction: column; align-items: flex-start; } .stats, .details-grid { grid-template-columns: 1fr; } .modal { padding: 10px; } .modal-content { margin-top: 8vh; } }
+    </style>
+</head>
+<body>
+<%
+    const jobs = Array.isArray(scmJobs) ? scmJobs : [];
+    const detailsLookup = (typeof scmJobDetailsByJob !== 'undefined' && scmJobDetailsByJob) ? scmJobDetailsByJob : {};
+
+    function toText(value) {
+        if (value === null || value === undefined || value === '') return '';
+        if (value instanceof Date) return value.toISOString().slice(0, 10);
+        if (typeof value === 'number') return String(value);
+        return String(value);
+    }
+
+    function toDate(value) {
+        if (!value) return '';
+        const date = value instanceof Date ? value : new Date(value);
+        return Number.isNaN(date.getTime()) ? toText(value) : date.toISOString().slice(0, 10);
+    }
+
+    function badgeClass(status) {
+        const normalized = String(status || '').toUpperCase();
+        if (normalized === 'COMPLETED') return 'completed';
+        if (normalized === 'PARTIAL') return 'partial';
+        if (normalized === 'CANCELLED') return 'cancelled';
+        return 'open';
+    }
+
+    function progressValue(job) {
+        const raw = Number(job && job.completion_percent);
+        if (Number.isFinite(raw)) return Math.max(0, Math.min(100, raw));
+        const details = detailsLookup[String((job && (job.scm_job_id ?? job.id)) ?? '')] || [];
+        if (!details.length) return 0;
+        const totals = details.reduce((acc, row) => {
+            acc.required += Number(row.qty_required || 0);
+            acc.completed += Number(row.qty_completed || 0);
+            return acc;
+        }, { required: 0, completed: 0 });
+        return totals.required > 0 ? Math.round((totals.completed / totals.required) * 10000) / 100 : 0;
+    }
+%>
+<div class="shell">
+    <div class="nav">
+        <button onclick="location.href='/productionOrders'">Home</button>
+        <button onclick="location.href='/productionOrders/scm/form'" class="primary">New SCM Job</button>
+    </div>
+
+    <div class="hero">
+        <div>
+            <h1>Supply Chain Management Jobs</h1>
+            <p>View jobs saved from the SCM job form and inspect their detail lines.</p>
+        </div>
+    </div>
+
+    <div class="stats">
+        <div class="stat"><div class="label">Total Jobs</div><div class="value"><%= jobs.length %></div></div>
+        <div class="stat"><div class="label">Open / Active</div><div class="value"><%= jobs.filter(job => !['COMPLETED', 'CANCELLED'].includes(String(job.status || '').toUpperCase())).length %></div></div>
+        <div class="stat"><div class="label">Completed</div><div class="value"><%= jobs.filter(job => String(job.status || '').toUpperCase() === 'COMPLETED').length %></div></div>
+        <div class="stat"><div class="label">Avg. Progress</div><div class="value"><%= jobs.length ? Math.round(jobs.reduce((sum, job) => sum + progressValue(job), 0) / jobs.length) : 0 %>%</div></div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Job Register</h2>
+                <div class="small">The table shows each SCM job and its aggregated detail status.</div>
+            </div>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Job No</th>
+                        <th>Job Type</th>
+                        <th>Source</th>
+                        <th>Route</th>
+                        <th>Planned / Due</th>
+                        <th>Status</th>
+                        <th>Progress</th>
+                        <th>Remark</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <% if (jobs.length) { %>
+                        <% jobs.forEach(function(job, idx) { %>
+                            <% const jobId = job.scm_job_id ?? job.id; const status = String(job.status || 'OPEN').toUpperCase(); const progress = progressValue(job); const jobDetails = detailsLookup[String(jobId)] || []; %>
+                            <tr>
+                                <td><%= idx + 1 %></td>
+                                <td><%= toText(job.job_no || jobId) %></td>
+                                <td><%= toText(job.job_type) %></td>
+                                <td><div><strong><%= toText(job.source_type) %></strong></div><div class="small">#<%= toText(job.source_id) %></div></td>
+                                <td><div><strong>From:</strong> <%= toText(job.from_location_id) %></div><div><strong>To:</strong> <%= toText(job.to_location_id) %></div></td>
+                                <td><div><strong>Plan:</strong> <%= toDate(job.planned_date) %></div><div><strong>Due:</strong> <%= toDate(job.due_date) %></div></td>
+                                <td><span class="badge <%= badgeClass(status) %>"><%= status %></span></td>
+                                <td>
+                                    <div><strong><%= progress.toFixed(2) %>%</strong></div>
+                                    <div class="progress-track"><div class="progress-bar" style="width:<%= Math.max(0, Math.min(100, progress)) %>%"></div></div>
+                                    <div class="small"><%= jobDetails.length %> detail line<%= jobDetails.length === 1 ? '' : 's' %></div>
+                                </td>
+                                <td><%= toText(job.remark) %></td>
+                                <td><button type="button" class="action-btn" onclick="showJobDetails('<%= String(jobId) %>')">View Details</button></td>
+                            </tr>
+                        <% }) %>
+                    <% } else { %>
+                        <tr><td colspan="10" class="empty">No SCM jobs found.</td></tr>
+                    <% } %>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div id="detailsModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <div>
+                <h3 id="modalTitle">SCM Job Details</h3>
+                <div class="small" id="modalSubtitle"></div>
+            </div>
+            <button class="close" type="button" onclick="closeModal()">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="details-grid" id="jobSummary"></div>
+            <div class="panel" style="box-shadow:none; border-radius:12px;">
+                <div class="panel-header" style="border-bottom:1px solid var(--line); border-radius:12px 12px 0 0;">
+                    <div>
+                        <h2 style="font-size:16px;">Detail Lines</h2>
+                        <div class="small">Products and quantities from scm_job_detail.</div>
+                    </div>
+                </div>
+                <div class="table-wrap">
+                    <table style="min-width: 800px;">
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>Product ID</th>
+                                <th>Required Qty</th>
+                                <th>Completed Qty</th>
+                                <th>Remaining Qty</th>
+                            </tr>
+                        </thead>
+                        <tbody id="detailBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const scmJobs = <%- JSON.stringify(jobs || []) %>;
+    const scmJobDetailsByJob = <%- JSON.stringify(detailsLookup || {}) %>;
+
+    function escapeHtml(value) {
+        return String(value == null ? '' : value)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/\"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function findJob(jobId) {
+        return scmJobs.find(function(job) {
+            return String(job.scm_job_id ?? job.id) === String(jobId);
+        }) || null;
+    }
+
+    function showJobDetails(jobId) {
+        const job = findJob(jobId);
+        const details = scmJobDetailsByJob[String(jobId)] || [];
+        const modal = document.getElementById('detailsModal');
+        const summary = document.getElementById('jobSummary');
+        const body = document.getElementById('detailBody');
+
+        if (!job) return;
+
+        document.getElementById('modalTitle').textContent = 'SCM Job ' + (job.job_no || jobId);
+        document.getElementById('modalSubtitle').textContent = 'Type: ' + (job.job_type || '') + ' | Status: ' + (job.status || 'OPEN');
+
+        summary.innerHTML = [
+            ['Job No', job.job_no || jobId],
+            ['Job Type', job.job_type || ''],
+            ['Source', (job.source_type || '') + (job.source_id != null ? ' #' + job.source_id : '')],
+            ['Route', 'From ' + (job.from_location_id || '') + ' to ' + (job.to_location_id || '')],
+            ['Planned Date', job.planned_date ? String(job.planned_date).slice(0, 10) : ''],
+            ['Due Date', job.due_date ? String(job.due_date).slice(0, 10) : ''],
+            ['Completion', (job.completion_percent != null ? job.completion_percent : '0') + '%'],
+            ['Remark', job.remark || '']
+        ].map(function(pair) {
+            return '<div class="detail-card"><span class="label">' + escapeHtml(pair[0]) + '</span><div class="value">' + escapeHtml(pair[1]) + '</div></div>';
+        }).join('');
+
+        if (!details.length) {
+            body.innerHTML = '<tr><td colspan="5" class="empty">No SCM job detail lines found.</td></tr>';
+        } else {
+            body.innerHTML = details.map(function(detail, index) {
+                const required = Number(detail.qty_required || 0);
+                const completed = Number(detail.qty_completed || 0);
+                const remaining = required - completed;
+                return '<tr>' +
+                    '<td>' + (index + 1) + '</td>' +
+                    '<td>' + escapeHtml(detail.product_id || '') + '</td>' +
+                    '<td>' + escapeHtml(required.toFixed(4)) + '</td>' +
+                    '<td>' + escapeHtml(completed.toFixed(4)) + '</td>' +
+                    '<td>' + escapeHtml(remaining.toFixed(4)) + '</td>' +
+                '</tr>';
+            }).join('');
+        }
+
+        modal.style.display = 'block';
+    }
+
+    function closeModal() {
+        document.getElementById('detailsModal').style.display = 'none';
+    }
+
+    window.addEventListener('click', function(event) {
+        const modal = document.getElementById('detailsModal');
+        if (event.target === modal) closeModal();
+    });
+</script>
+</body>
+</html>

@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>Transport Plan Form</title>
+    <style>
+        :root {
+            --bg: #f5f7fb;
+            --panel: #ffffff;
+            --text: #1f2937;
+            --muted: #6b7280;
+            --line: #d7dde5;
+            --primary: #0f766e;
+            --danger: #b91c1c;
+        }
+
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            padding: 24px;
+            background: linear-gradient(180deg, #eef2f7 0%, var(--bg) 100%);
+            color: var(--text);
+            font-family: Arial, Helvetica, sans-serif;
+        }
+
+        .shell { max-width: 1320px; margin: 0 auto; }
+        .nav { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+        .nav button, .primary, .secondary, .danger {
+            border: 0; border-radius: 10px; padding: 10px 14px; cursor: pointer;
+            transition: transform 0.12s ease, opacity 0.12s ease;
+        }
+        .nav button { background: #374151; color: #fff; }
+        .nav button.primary, .primary { background: var(--primary); color: #fff; }
+        .secondary { background: #6b7280; color: #fff; }
+        .danger { background: var(--danger); color: #fff; }
+        .nav button:hover, .primary:hover, .secondary:hover, .danger:hover { transform: translateY(-1px); opacity: 0.96; }
+
+        .hero { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 18px; }
+        .hero h1 { margin: 0; font-size: 30px; }
+        .hero p { margin: 6px 0 0; color: var(--muted); }
+
+        .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 12px 24px rgba(15, 23, 42, 0.05); overflow: hidden; }
+        .panel-header { padding: 16px 18px; border-bottom: 1px solid var(--line); }
+        .panel-header h2 { margin: 0; font-size: 18px; }
+        .small { color: var(--muted); font-size: 13px; }
+        form { padding: 18px; }
+
+        .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
+        .field { display: flex; flex-direction: column; gap: 6px; }
+        .field.full { grid-column: 1 / -1; }
+        label { font-weight: 700; font-size: 13px; }
+        input, select, textarea {
+            width: 100%; border: 1px solid #cfd6de; border-radius: 10px;
+            padding: 10px 12px; font-size: 14px; background: #fff; color: var(--text);
+        }
+        textarea { min-height: 80px; resize: vertical; }
+
+        .section-title { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 22px 0 10px; }
+        .section-title h3 { margin: 0; font-size: 18px; }
+
+        .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+        table { width: 100%; border-collapse: collapse; min-width: 920px; }
+        th, td { border-bottom: 1px solid var(--line); padding: 10px; text-align: left; vertical-align: top; }
+        th { background: #f9fafb; color: #374151; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; }
+        .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+
+        @media (max-width: 1100px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+        @media (max-width: 700px) {
+            body { padding: 14px; }
+            .hero { flex-direction: column; align-items: flex-start; }
+            .grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+<%
+    const planStatuses = Array.isArray(statuses) && statuses.length ? statuses : ['PLANNED', 'LOADING', 'ON_ROUTE', 'COMPLETED', 'CANCELLED'];
+    const assignmentStatuses = Array.isArray(jobStatuses) && jobStatuses.length ? jobStatuses : ['PLANNED', 'LOADED', 'DELIVERED'];
+    const selectedPlanNo = typeof planNo !== 'undefined' ? planNo : '';
+    const selectedPlanDate = typeof defaultPlanDate !== 'undefined' ? defaultPlanDate : '';
+    const availableScmJobs = Array.isArray(scmJobs) ? scmJobs : [];
+%>
+
+<div class="shell">
+    <div class="nav">
+        <button onclick="location.href='/productionOrders'">Back To Production Orders</button>
+        <button onclick="location.href='/productionOrders/transport-plan'">View Transport Plans</button>
+    </div>
+
+    <div class="hero">
+        <div>
+            <h1>SCM Transport Plan Entry</h1>
+            <p>Use <strong>transport_plan</strong> to sequence transport work against active SCM transport jobs.</p>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-header">
+            <h2>Transport Plan Form</h2>
+            <div class="small">Create a transport header then assign one or more open SCM transport jobs to the route.</div>
+        </div>
+
+        <form action="/productionOrders/transport-plan/form" method="POST">
+            <div class="grid">
+                <div class="field">
+                    <label for="plan_no">Plan No</label>
+                    <input type="text" id="plan_no" name="plan_no" value="<%= selectedPlanNo %>" readonly>
+                </div>
+                <div class="field">
+                    <label for="truck_id">Vehicle ID</label>
+                    <input type="number" id="truck_id" name="truck_id" min="0" required>
+                </div>
+                <div class="field">
+                    <label for="driver_id">Operator ID</label>
+                    <input type="number" id="driver_id" name="driver_id" min="0" required>
+                </div>
+                <div class="field">
+                    <label for="plan_date">Plan Date</label>
+                    <input type="date" id="plan_date" name="plan_date" value="<%= selectedPlanDate %>" required>
+                </div>
+
+                <div class="field">
+                    <label for="start_location">Origin Location</label>
+                    <input type="number" id="start_location" name="start_location" min="0">
+                </div>
+                <div class="field">
+                    <label for="end_location">Destination Location</label>
+                    <input type="number" id="end_location" name="end_location" min="0">
+                </div>
+                <div class="field">
+                    <label for="departure_time">Dispatch Time</label>
+                    <input type="datetime-local" id="departure_time" name="departure_time">
+                </div>
+                <div class="field">
+                    <label for="estimated_return_time">Estimated Return Time</label>
+                    <input type="datetime-local" id="estimated_return_time" name="estimated_return_time">
+                </div>
+
+                <div class="field">
+                    <label for="status">Plan Status</label>
+                    <select id="status" name="status" required>
+                        <% planStatuses.forEach(function(status) { %>
+                            <option value="<%= status %>" <%= status === 'PLANNED' ? 'selected' : '' %>><%= status %></option>
+                        <% }); %>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="created_by">Planned By</label>
+                    <input type="text" id="created_by" name="created_by" placeholder="username or planner name">
+                </div>
+                <div class="field full">
+                    <label for="remark">Remark</label>
+                    <textarea id="remark" name="remark" placeholder="route notes, loading priority, or transfer notes"></textarea>
+                </div>
+            </div>
+
+            <div class="section-title">
+                <div>
+                    <h3>SCM Assignments</h3>
+                    <div class="small">Assign active transport jobs to this plan and define sequence, quantity, and assignment status.</div>
+                </div>
+                <button type="button" class="secondary" onclick="addJobRow()">Add Assignment</button>
+            </div>
+
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th style="width: 40px;">#</th>
+                            <th>Transport SCM Job</th>
+                            <th>Sequence No</th>
+                            <th>Qty Assigned</th>
+                            <th>Status</th>
+                            <th style="width: 120px;">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="jobRows">
+                        <tr>
+                            <td>1</td>
+                            <td>
+                                <select name="scm_job_id" required>
+                                    <option value="">Select transport SCM job</option>
+                                    <% availableScmJobs.forEach(function(job) { %>
+                                        <option value="<%= job.scm_job_id %>"><%= job.job_no || ('#' + job.scm_job_id) %> - <%= (job.source_type || job.job_type || '').replace(/_/g, ' ') %> (<%= job.status || '' %>)</option>
+                                    <% }); %>
+                                </select>
+                            </td>
+                            <td><input type="number" name="sequence_no" min="1" value="1" required></td>
+                            <td><input type="number" name="qty_assigned" min="0" step="0.0001" value="0"></td>
+                            <td>
+                                <select name="job_status" required>
+                                    <% assignmentStatuses.forEach(function(status) { %>
+                                        <option value="<%= status %>" <%= status === 'PLANNED' ? 'selected' : '' %>><%= status %></option>
+                                    <% }); %>
+                                </select>
+                            </td>
+                            <td><button type="button" class="danger" onclick="removeJobRow(this)">Remove</button></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="actions">
+                <button type="submit" class="primary">Save Transport Plan</button>
+                <button type="button" class="secondary" onclick="location.href='/productionOrders/transport-plan'">Cancel</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+    const jobOptionsHtml = `
+        <option value="">Select transport SCM job</option>
+        <% availableScmJobs.forEach(function(job) { %>
+            <option value="<%= job.scm_job_id %>"><%= job.job_no || ('#' + job.scm_job_id) %> - <%= (job.source_type || job.job_type || '').replace(/_/g, ' ') %> (<%= job.status || '' %>)</option>
+        <% }); %>
+    `;
+
+    const jobStatusOptionsHtml = `
+        <% assignmentStatuses.forEach(function(status) { %>
+            <option value="<%= status %>" <%= status === 'PLANNED' ? 'selected' : '' %>><%= status %></option>
+        <% }); %>
+    `;
+
+    function renumberJobRows() {
+        const rows = document.querySelectorAll('#jobRows tr');
+        rows.forEach(function(row, index) {
+            const firstCell = row.querySelector('td');
+            if (firstCell) firstCell.textContent = String(index + 1);
+            const seqInput = row.querySelector('input[name="sequence_no"]');
+            if (seqInput && !seqInput.value) seqInput.value = String(index + 1);
+        });
+    }
+
+    function addJobRow() {
+        const tbody = document.getElementById('jobRows');
+        const rowIndex = tbody.children.length + 1;
+        const row = document.createElement('tr');
+        row.innerHTML = `
+            <td>${rowIndex}</td>
+            <td><select name="scm_job_id" required>${jobOptionsHtml}</select></td>
+            <td><input type="number" name="sequence_no" min="1" value="${rowIndex}" required></td>
+            <td><input type="number" name="qty_assigned" min="0" step="0.0001" value="0"></td>
+            <td><select name="job_status" required>${jobStatusOptionsHtml}</select></td>
+            <td><button type="button" class="danger" onclick="removeJobRow(this)">Remove</button></td>
+        `;
+        tbody.appendChild(row);
+        renumberJobRows();
+    }
+
+    function removeJobRow(button) {
+        const row = button.closest('tr');
+        const tbody = document.getElementById('jobRows');
+        if (row && tbody.children.length > 1) {
+            row.remove();
+            renumberJobRows();
+        }
+    }
+</script>
+</body>
+</html>

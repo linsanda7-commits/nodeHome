@@ -12,6 +12,7 @@
         th { background:#f1f1f1 }
         .small { font-size:0.9em; color:#666 }
         .btn { padding:6px 10px; background:#28a745; color:#fff; border:none; cursor:pointer }
+        .badge { display:inline-block; min-width:34px; text-align:center; padding:3px 8px; border-radius:999px; background:#e6f4ea; color:#1e7a33; font-weight:700; font-size:12px; }
 
         /* Modal */
         .modal { display:none; position:fixed; z-index:10; left:0; top:0; width:100%; height:100%; background:rgba(0,0,0,0.5) }
@@ -28,7 +29,7 @@
     </div>
 
     <h1>Production Orders</h1>
-    <p class="small">List of production orders and quick access to item-level details.</p>
+    <p class="small">List of production orders with item-level progress entry and completion actions.</p>
 
     <table>
         <thead>
@@ -38,8 +39,9 @@
                 <th>Date</th>
                 <th>Status</th>
                 <th>Factory ID</th>
-                <th>Product ID</th>
-                <th>Qty</th>
+                <th>Items Ordered</th>
+                <th>Total Planned Qty</th>
+                <th>Completed / Total</th>
                 <th>Actions</th>
             </tr>
         </thead>
@@ -54,13 +56,14 @@
                         <td><%= o.factory_id || '' %></td>
                         <td><%= o.product_ids || '' %></td>
                         <td><%= o.quantity != null ? o.quantity : '' %></td>
+                        <td><span class="badge"><%= Number(o.completed_detail_count || 0) %>/<%= Number(o.total_detail_count || 0) %></span></td>
                         <td>
-                            <button class="btn" onclick="viewDetails('<%= o.id %>')">View Details</button>
+                            <button type="button" class="btn" onclick="viewDetails('<%= o.id %>')">View Details</button>
                         </td>
                     </tr>
                 <% }) %>
             <% } else { %>
-                <tr><td colspan="8">No production orders found.</td></tr>
+                <tr><td colspan="9">No production orders found.</td></tr>
             <% } %>
         </tbody>
     </table>
@@ -71,16 +74,17 @@
             <span class="close" onclick="closeModal()">&times;</span>
             <h2>Production Order Details</h2>
             <div id="orderInfo" class="small"></div>
+            <div id="detailFeedback" class="small" style="margin-top:8px;color:#0f766e;"></div>
             <table class="detail-table" id="detailsTable">
                 <thead>
                     <tr>
                         <th>#</th>
+                        <th>Detail ID</th>
                         <th>Product ID</th>
-                        <th>Item Code</th>
-                        <th>Description</th>
                         <th>Planned Qty</th>
-                        <th>Produced Qty</th>
-                        <th>UoM</th>
+                        <th>Qty Completed</th>
+                        <th>Completion State</th>
+                        <th>Actions</th>
                     </tr>
                 </thead>
                 <tbody></tbody>
@@ -106,20 +110,29 @@
 
             const info = ordersMap[orderId] || {};
             document.getElementById('orderInfo').textContent = 'Production: ' + (info.production_no || orderId) + ' — Date: ' + (info.date || '') + ' — Status: ' + (info.status || '');
+            document.getElementById('detailFeedback').textContent = '';
 
             const details = detailsByOrder[orderId] || [];
             if (details.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="7">No detail lines for this order.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="8">No detail lines for this order.</td></tr>';
             } else {
                 details.forEach(function(d, i){
+                    const plannedQty = toNumber(d.planned_qty != null ? d.planned_qty : d.qty);
+                    const completedQty = toNumber(d.produced_qty != null ? d.produced_qty : d.done_qty);
+                                        const isMarkedCompleted = !!d.marked_completed_at;
+                                        const isCompleted = completedQty >= plannedQty && plannedQty > 0;
+                                        const stateText = isMarkedCompleted ? ('Marked Completed' + formatMarkedAt(d.marked_completed_at)) : (isCompleted ? 'Completed' : 'Open');
                     const tr = document.createElement('tr');
                     tr.innerHTML = '<td>' + (i+1) + '</td>' +
+                                   '<td>' + (d.id || '') + '</td>' +
                                    '<td>' + (d.product_id || d.item_code || d.code || '') + '</td>' +
-                                   '<td>' + (d.item_code || d.code || '') + '</td>' +
-                                   '<td>' + (d.description || d.item_desc || '') + '</td>' +
-                                   '<td>' + (d.planned_qty != null ? d.planned_qty : (d.qty || '')) + '</td>' +
-                                   '<td>' + (d.produced_qty != null ? d.produced_qty : (d.done_qty || '')) + '</td>' +
-                                   '<td>' + (d.uom || '') + '</td>';
+                                   '<td>' + plannedQty + '</td>' +
+                                                                     '<td><input type="number" id="qty_' + d.id + '" min="0" step="0.0001" value="' + completedQty + '" style="width:120px" ' + (isMarkedCompleted ? 'disabled' : '') + '></td>' +
+                                                                     '<td id="state_' + d.id + '">' + stateText + '</td>' +
+                                   '<td>' +
+                                                                         '<button id="save_btn_' + d.id + '" class="btn" style="background:#2563eb;margin-right:6px" onclick="saveCompletedQty(' + orderId + ',' + d.id + ')" ' + (isMarkedCompleted ? 'disabled' : '') + '>Save Qty</button>' +
+                                                                         '<button id="complete_btn_' + d.id + '" class="btn" onclick="markDetailCompleted(' + orderId + ',' + d.id + ')" ' + (isMarkedCompleted ? 'disabled' : '') + '>' + (isMarkedCompleted ? 'Completed' : 'Mark Completed') + '</button>' +
+                                   '</td>';
                     tbody.appendChild(tr);
                 });
             }
@@ -128,6 +141,149 @@
         }
 
         function closeModal() { document.getElementById('detailsModal').style.display = 'none'; }
+
+        function toNumber(value) {
+            const num = Number(value);
+            return Number.isFinite(num) ? num : 0;
+        }
+
+        async function saveCompletedQty(orderId, detailId) {
+            const input = document.getElementById('qty_' + detailId);
+            const feedback = document.getElementById('detailFeedback');
+            if (!input) return;
+
+            const qty = Number(input.value);
+            if (!Number.isFinite(qty) || qty < 0) {
+                feedback.style.color = '#b91c1c';
+                feedback.textContent = 'Qty completed must be a non-negative number.';
+                return;
+            }
+
+            try {
+                const response = await fetch('/productionOrders/' + orderId + '/details/' + detailId + '/progress', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ qty_completed: qty })
+                });
+                const result = await response.json();
+                if (!response.ok || !result.success) {
+                    if (result && result.marked_completed_at) {
+                        updateLocalDetail(orderId, detailId, qty, result.marked_completed_at);
+                        updateDetailState(orderId, detailId);
+                        lockCompletedRow(detailId);
+                    }
+                    throw new Error(result.message || 'Unable to save qty completed.');
+                }
+
+                updateLocalDetail(orderId, detailId, qty);
+                updateDetailState(orderId, detailId);
+                syncOrderStatus(orderId, result.order_status);
+
+                feedback.style.color = '#0f766e';
+                feedback.textContent = result.message || 'Qty completed saved.';
+            } catch (err) {
+                feedback.style.color = '#b91c1c';
+                feedback.textContent = err.message || 'Error saving qty completed.';
+            }
+        }
+
+        async function markDetailCompleted(orderId, detailId) {
+            const input = document.getElementById('qty_' + detailId);
+            const feedback = document.getElementById('detailFeedback');
+            if (!input) return;
+
+            const qty = Number(input.value);
+            if (!Number.isFinite(qty) || qty < 0) {
+                feedback.style.color = '#b91c1c';
+                feedback.textContent = 'Qty completed must be a non-negative number.';
+                return;
+            }
+
+            try {
+                const response = await fetch('/productionOrders/' + orderId + '/details/' + detailId + '/complete', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ qty_completed: qty })
+                });
+                const result = await response.json();
+                if (!response.ok || !result.success) {
+                    if (result && result.marked_completed_at) {
+                        updateLocalDetail(orderId, detailId, qty, result.marked_completed_at);
+                        updateDetailState(orderId, detailId);
+                        lockCompletedRow(detailId);
+                    }
+                    throw new Error(result.message || 'Unable to mark detail completed.');
+                }
+
+                const finalQty = toNumber(result.qty_completed);
+                input.value = finalQty;
+                updateLocalDetail(orderId, detailId, finalQty, result.marked_completed_at || new Date().toISOString());
+                updateDetailState(orderId, detailId);
+                syncOrderStatus(orderId, result.order_status);
+                lockCompletedRow(detailId);
+
+                feedback.style.color = '#0f766e';
+                feedback.textContent = (result.message || 'Detail marked completed.') +
+                    (result.scm_job_id ? (' SCM Job #' + result.scm_job_id + ' linked.') : '');
+            } catch (err) {
+                feedback.style.color = '#b91c1c';
+                feedback.textContent = err.message || 'Error marking detail completed.';
+            }
+        }
+
+        function updateLocalDetail(orderId, detailId, completedQty, markedCompletedAt) {
+            const details = detailsByOrder[String(orderId)] || detailsByOrder[orderId] || [];
+            details.forEach(function(d) {
+                if (String(d.id) === String(detailId)) {
+                    d.produced_qty = completedQty;
+                    if (markedCompletedAt) d.marked_completed_at = markedCompletedAt;
+                }
+            });
+        }
+
+        function updateDetailState(orderId, detailId) {
+            const details = detailsByOrder[String(orderId)] || detailsByOrder[orderId] || [];
+            const detail = details.find(function(d){ return String(d.id) === String(detailId); });
+            const stateCell = document.getElementById('state_' + detailId);
+            if (!detail || !stateCell) return;
+
+            const plannedQty = toNumber(detail.planned_qty != null ? detail.planned_qty : detail.qty);
+            const completedQty = toNumber(detail.produced_qty != null ? detail.produced_qty : detail.done_qty);
+            if (detail.marked_completed_at) {
+                stateCell.textContent = 'Marked Completed' + formatMarkedAt(detail.marked_completed_at);
+                return;
+            }
+            stateCell.textContent = (completedQty >= plannedQty && plannedQty > 0) ? 'Completed' : 'Open';
+        }
+
+        function lockCompletedRow(detailId) {
+            const qtyInput = document.getElementById('qty_' + detailId);
+            const saveBtn = document.getElementById('save_btn_' + detailId);
+            const completeBtn = document.getElementById('complete_btn_' + detailId);
+            if (qtyInput) qtyInput.disabled = true;
+            if (saveBtn) saveBtn.disabled = true;
+            if (completeBtn) {
+                completeBtn.disabled = true;
+                completeBtn.textContent = 'Completed';
+            }
+        }
+
+        function formatMarkedAt(value) {
+            if (!value) return '';
+            const dt = new Date(value);
+            if (Number.isNaN(dt.getTime())) return '';
+            return ' (' + dt.toISOString().slice(0, 16).replace('T', ' ') + ')';
+        }
+
+        function syncOrderStatus(orderId, status) {
+            if (!status) return;
+            const map = ordersMap[String(orderId)] || ordersMap[orderId];
+            if (map) map.status = status;
+
+            const info = document.getElementById('orderInfo');
+            const current = map || {};
+            info.textContent = 'Production: ' + ((current.production_no || orderId)) + ' — Date: ' + (current.date || '') + ' — Status: ' + (current.status || '');
+        }
 
         // close modal on background click
         window.addEventListener('click', function(e){

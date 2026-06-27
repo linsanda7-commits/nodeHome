@@ -380,8 +380,10 @@ CREATE TABLE `production_order` (
   `source_type` varchar(30) DEFAULT NULL,
   `source_id` bigint(20) DEFAULT NULL,
   `remark` varchar(255) DEFAULT NULL,
+  `completed_detail_count` int(10) unsigned NOT NULL DEFAULT 0,
+  `total_detail_count` int(10) unsigned NOT NULL DEFAULT 0,
   PRIMARY KEY (`production_order_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 CREATE TABLE `production_order_detail` (
   `production_order_detail_id` bigint(20) NOT NULL AUTO_INCREMENT,
@@ -389,10 +391,12 @@ CREATE TABLE `production_order_detail` (
   `product_id` varchar(45) DEFAULT NULL,
   `qty_ordered` decimal(18,4) DEFAULT NULL,
   `qty_completed` decimal(18,4) DEFAULT NULL,
+  `marked_completed_at` datetime DEFAULT NULL,
+  `marked_completed_by` varchar(45) DEFAULT NULL,
   PRIMARY KEY (`production_order_detail_id`),
   KEY `production_order_id` (`production_order_id`),
   CONSTRAINT `production_order_detail_ibfk_1` FOREIGN KEY (`production_order_id`) REFERENCES `production_order` (`production_order_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 
 CREATE TABLE `product_invoice_f` (

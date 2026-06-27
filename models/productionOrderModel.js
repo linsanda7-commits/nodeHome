@@ -10,13 +10,15 @@ async function getAllOrders() {
       po.factory_id,
       po.planned_start_date AS production_date,
       po.status,
+      po.completed_detail_count,
+      COALESCE(po.total_detail_count, COUNT(pod.production_order_detail_id)) AS total_detail_count,
       po.remark,
       GROUP_CONCAT(DISTINCT pod.product_id ORDER BY pod.product_id SEPARATOR ', ') AS product_ids,
       COALESCE(SUM(pod.qty_ordered), 0) AS total_qty
     FROM production_order AS po
     LEFT JOIN production_order_detail AS pod
       ON po.production_order_id = pod.production_order_id
-    GROUP BY po.production_order_id, po.production_no, po.factory_id, po.planned_start_date, po.status, po.remark
+    GROUP BY po.production_order_id, po.production_no, po.factory_id, po.planned_start_date, po.status, po.completed_detail_count, po.total_detail_count, po.remark
     ORDER BY po.production_order_id DESC
   `;
   return await db.query(sql);
@@ -25,7 +27,7 @@ async function getAllOrders() {
 async function getDetailsByOrderIds(orderIds) {
   if (!orderIds || orderIds.length === 0) return [];
   const placeholders = orderIds.map(() => '?').join(',');
-  const sql = `SELECT production_order_detail_id AS id, production_order_id, product_id AS product_id, product_id AS item_code, qty_ordered AS planned_qty, qty_completed AS produced_qty FROM production_order_detail WHERE production_order_id IN (${placeholders})`;
+  const sql = `SELECT production_order_detail_id AS id, production_order_id, product_id AS product_id, product_id AS item_code, qty_ordered AS planned_qty, qty_completed AS produced_qty, marked_completed_at FROM production_order_detail WHERE production_order_id IN (${placeholders})`;
   return await db.query(sql, orderIds);
 }
 
@@ -51,10 +53,13 @@ async function createOrderWithDetails(orderData, detailRows) {
   try {
     await conn.beginTransaction();
 
+    const validDetails = (detailRows || []).filter(detail => detail && detail.product_id);
+    const totalDetailCount = validDetails.length;
+
     const insertOrderSql = `
       INSERT INTO production_order
-        (production_no, factory_id, planned_start_date, planned_finish_date, actual_finish_date, status, source_type, source_id, remark)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        (production_no, factory_id, planned_start_date, planned_finish_date, actual_finish_date, status, source_type, source_id, remark, completed_detail_count, total_detail_count)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `;
 
     const orderResult = await conn.query(insertOrderSql, [
@@ -66,7 +71,9 @@ async function createOrderWithDetails(orderData, detailRows) {
       orderData.status || null,
       orderData.source_type || null,
       orderData.source_id || null,
-      orderData.remark || null
+      orderData.remark || null,
+      0,
+      totalDetailCount
     ]);
 
     const orderId = orderResult.insertId;
@@ -77,8 +84,7 @@ async function createOrderWithDetails(orderData, detailRows) {
       VALUES (?, ?, ?, ?)
     `;
 
-    for (const detail of detailRows) {
-      if (!detail.product_id) continue;
+    for (const detail of validDetails) {
       await conn.query(insertDetailSql, [
         orderId,
         detail.product_id,
@@ -86,6 +92,27 @@ async function createOrderWithDetails(orderData, detailRows) {
         detail.qty_completed || 0
       ]);
     }
+
+    // Recalculate counters from persisted rows to avoid null/incorrect values when schema defaults differ.
+    const countRows = await conn.query(
+      `
+        SELECT
+          COUNT(*) AS total_lines,
+          SUM(CASE WHEN marked_completed_at IS NOT NULL THEN 1 ELSE 0 END) AS completed_lines
+        FROM production_order_detail
+        WHERE production_order_id = ?
+      `,
+      [orderId]
+    );
+
+    const countSummary = (countRows && countRows[0]) || {};
+    const totalLines = Number(countSummary.total_lines || 0);
+    const completedLines = Number(countSummary.completed_lines || 0);
+
+    await conn.query(
+      'UPDATE production_order SET total_detail_count = ?, completed_detail_count = ? WHERE production_order_id = ?',
+      [totalLines, completedLines, orderId]
+    );
 
     await conn.commit();
     return orderId;

@@ -3,7 +3,15 @@ const router = express.Router();
 const productionOrderController = require('../controllers/productionOrderController');
 
 router.get('/', productionOrderController.displayProductionOrders);
+router.get('/scm', productionOrderController.displayScmJobs);
+router.get('/scm/form', productionOrderController.showScmJobForm);
+router.post('/scm/form', productionOrderController.saveScmJob);
+router.get('/transport-plan', productionOrderController.displayTransportPlans);
+router.get('/transport-plan/form', productionOrderController.showTransportPlanForm);
+router.post('/transport-plan/form', productionOrderController.saveTransportPlan);
 router.get('/create', productionOrderController.showCreateForm);
 router.post('/create', productionOrderController.processCreateForm);
+router.post('/:orderId/details/:detailId/progress', productionOrderController.updateDetailProgress);
+router.post('/:orderId/details/:detailId/complete', productionOrderController.completeDetailAndCreateScmJob);
 
 module.exports = router;
