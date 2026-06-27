@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Remnant QC</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 18px; }
+        .panel { border: 1px solid #d8d8d8; border-radius: 6px; padding: 12px; margin-bottom: 12px; }
+        .msg { padding: 10px; border-radius: 4px; margin-bottom: 8px; }
+        .msg.ok { background: #eaf8ea; border: 1px solid #b9e0b9; }
+        .msg.err { background: #fdecec; border: 1px solid #efc0c0; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { border: 1px solid #ddd; padding: 6px; font-size: 22px; }
+        th { background: #f1f1f1; text-align: left; }
+        textarea { width: 100%; min-height: 90px; }
+        .actions { display: flex; gap: 8px; align-items: center; }
+    </style>
+</head>
+<body>
+    <p>
+        <a href="/plain-sheet?productionDate=<%= remnant.production_date ? new Date(remnant.production_date).toISOString().slice(0, 10) : '' %>">Back to Scan</a>
+        /
+        <a href="/plain-sheet/match/<%= remnant.remnant_id %>">Go to Matching</a>
+    </p>
+
+    <h1>Remnant QC</h1>
+
+    <% if (message) { %>
+        <div class="msg ok"><%= message %></div>
+    <% } %>
+    <% if (errorMessage) { %>
+        <div class="msg err"><%= errorMessage %></div>
+    <% } %>
+
+    <div class="panel">
+        <h2>Remnant Detail</h2>
+        <table>
+            <tr><th>Remnant ID</th><td><%= remnant.remnant_id %></td></tr>
+            <tr><th>Source Product ID</th><td><%= remnant.source_product_id || '' %></td></tr>
+            <tr><th>Item Code (8-digit)</th><td><%= remnant.item_code %></td></tr>
+            <tr><th>Length (ft)</th><td><%= remnant.length_ft %></td></tr>
+            <tr><th>Qty Sheet</th><td><%= remnant.qty_sheet %></td></tr>
+            <tr><th>Status</th><td><%= remnant.status %></td></tr>
+        </table>
+    </div>
+
+    <div class="panel">
+        <h2>QC Entry</h2>
+        <form method="post" action="/plain-sheet/qc/<%= remnant.remnant_id %>">
+            <p>
+                <label>Worthiness
+                    <select name="worthiness" required>
+                        <option value="WORTHY">WORTHY</option>
+                        <option value="REWORK">REWORK</option>
+                        <option value="SCRAP">SCRAP</option>
+                        <option value="HOLD">HOLD</option>
+                    </select>
+                </label>
+            </p>
+            <p>
+                <label>Remark (required for REWORK/SCRAP/HOLD)</label>
+                <textarea name="remark" placeholder="Write QC remark"></textarea>
+            </p>
+            <div class="actions">
+                <button type="submit">Save QC</button>
+                <span>Checked by: <%= (typeof username !== 'undefined' && username) ? username : 'session user' %></span>
+            </div>
+        </form>
+    </div>
+
+    <div class="panel">
+        <h2>QC History</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Checked At</th>
+                    <th>Worthiness</th>
+                    <th>Remark</th>
+                    <th>Checked By</th>
+                </tr>
+            </thead>
+            <tbody>
+                <% if (qcHistory.length === 0) { %>
+                    <tr><td colspan="4">No QC records yet.</td></tr>
+                <% } %>
+                <% qcHistory.forEach((q) => { %>
+                    <tr>
+                        <td><%= q.checked_at %></td>
+                        <td><%= q.worthiness %></td>
+                        <td><%= q.remark || '' %></td>
+                        <td><%= q.checked_by %></td>
+                    </tr>
+                <% }) %>
+            </tbody>
+        </table>
+    </div>
+</body>
+</html>

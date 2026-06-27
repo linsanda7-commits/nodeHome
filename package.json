@@ -5,7 +5,9 @@
   "main": "server.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "start": "node server.js"
+    "start": "node server.js",
+    "migrate:plain-sheet-item-code:dry": "node scripts/backfillPlainSheetRemnantItemCode.js",
+    "migrate:plain-sheet-item-code": "node scripts/backfillPlainSheetRemnantItemCode.js --apply"
   },
   "keywords": [],
   "author": "",

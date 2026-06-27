@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Remnant Matching and Allocation</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 18px; }
+        .panel { border: 1px solid #d8d8d8; border-radius: 6px; padding: 12px; margin-bottom: 12px; }
+        .msg { padding: 10px; border-radius: 4px; margin-bottom: 8px; }
+        .msg.ok { background: #eaf8ea; border: 1px solid #b9e0b9; }
+        .msg.err { background: #fdecec; border: 1px solid #efc0c0; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { border: 1px solid #ddd; padding: 6px; font-size: 22px; }
+        th { background: #f1f1f1; text-align: left; }
+        .available { font-weight: bold; }
+        input[type='number'] { width: 120px; }
+    </style>
+</head>
+<body>
+    <p>
+        <a href="/plain-sheet/qc/<%= remnant.remnant_id %>">Back to QC</a>
+        /
+        <a href="/plain-sheet?productionDate=<%= remnant.production_date ? new Date(remnant.production_date).toISOString().slice(0, 10) : '' %>">Back to Scan</a>
+    </p>
+
+    <h1>Match and Allocate Remnant</h1>
+
+    <% if (message) { %>
+        <div class="msg ok"><%= message %></div>
+    <% } %>
+    <% if (errorMessage) { %>
+        <div class="msg err"><%= errorMessage %></div>
+    <% } %>
+
+    <div class="panel">
+        <h2>Remnant</h2>
+        <table>
+            <tr><th>Remnant ID</th><td><%= remnant.remnant_id %></td></tr>
+            <tr><th>Source Product ID</th><td><%= remnant.source_product_id || '' %></td></tr>
+            <tr><th>Item Code (8-digit from product_group)</th><td><%= remnant.item_code %></td></tr>
+            <tr><th>Qty Sheet</th><td><%= remnant.qty_sheet %></td></tr>
+            <tr><th>Allocated Qty</th><td><%= remnant.allocated_qty %></td></tr>
+            <tr><th>Available Qty</th><td class="available"><%= remnant.available_qty %></td></tr>
+            <tr><th>Status</th><td><%= remnant.status %></td></tr>
+        </table>
+    </div>
+
+    <div class="panel">
+        <h2>Matching Customer Orders</h2>
+        <form method="post" action="/plain-sheet/allocate/<%= remnant.remnant_id %>">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Select</th>
+                        <th>Order ID</th>
+                        <th>Order Line ID</th>
+                        <th>Order Product ID</th>
+                        <th>Item Code (8-digit)</th>
+                        <th>Partner</th>
+                        <th>Qty Ordered</th>
+                        <th>Due Date</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <% if (orders.length === 0) { %>
+                        <tr><td colspan="8">No matching order lines for this item code.</td></tr>
+                    <% } %>
+                    <% orders.forEach((o, index) => { %>
+                        <tr>
+                            <td>
+                                <input type="radio" name="customerOrderId" value="<%= o.customer_order_id %>" <%= index === 0 ? 'checked' : '' %>>
+                                <input type="hidden" name="customerOrderLineId" value="<%= o.customer_order_line_id %>">
+                            </td>
+                            <td><%= o.customer_order_id %></td>
+                            <td><%= o.customer_order_line_id %></td>
+                            <td><%= o.source_product_id || '' %></td>
+                            <td><%= o.item_code %></td>
+                            <td><%= o.partner_name || o.partner_id || '' %></td>
+                            <td><%= o.qty_ordered %></td>
+                            <td><%= o.due_date %></td>
+                        </tr>
+                    <% }) %>
+                </tbody>
+            </table>
+
+            <p>
+                <label>Allocated Qty Sheet
+                    <input type="number" name="allocatedQtySheet" min="0.0001" step="0.0001" required>
+                </label>
+            </p>
+            <p>
+                <label>Allocated Weight KG (optional)
+                    <input type="number" name="allocatedWeightKg" min="0" step="0.0001">
+                </label>
+            </p>
+            <p>
+                <label>Remark
+                    <input type="text" name="remark" maxlength="255" style="width: 320px;">
+                </label>
+            </p>
+
+            <button type="submit">Allocate</button>
+        </form>
+    </div>
+
+    <div class="panel">
+        <h2>Allocation History</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Allocated At</th>
+                    <th>Order ID</th>
+                    <th>Order Line ID</th>
+                    <th>Qty Sheet</th>
+                    <th>Weight KG</th>
+                    <th>Status</th>
+                    <th>By</th>
+                    <th>Remark</th>
+                </tr>
+            </thead>
+            <tbody>
+                <% if (allocations.length === 0) { %>
+                    <tr><td colspan="8">No allocation history yet.</td></tr>
+                <% } %>
+                <% allocations.forEach((a) => { %>
+                    <tr>
+                        <td><%= a.allocated_at %></td>
+                        <td><%= a.customer_order_id %></td>
+                        <td><%= a.customer_order_line_id %></td>
+                        <td><%= a.allocated_qty_sheet %></td>
+                        <td><%= a.allocated_weight_kg || '' %></td>
+                        <td><%= a.allocation_status %></td>
+                        <td><%= a.allocated_by %></td>
+                        <td><%= a.remark || '' %></td>
+                    </tr>
+                <% }) %>
+            </tbody>
+        </table>
+    </div>
+</body>
+</html>

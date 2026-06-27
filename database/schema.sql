@@ -307,6 +307,39 @@ CREATE TABLE `inventory_detail` (
   KEY `idx_inv_order_partner` (`order_serial`,`partner_id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=662845 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+CREATE TABLE `inventory_detail_f` (
+  `inventory_detail_id` int(11) NOT NULL AUTO_INCREMENT,
+  `other_ref` int(11) DEFAULT NULL,
+  `partner_id` varchar(25) DEFAULT NULL,
+  `invoice_num` varchar(12) DEFAULT NULL,
+  `product_id` varchar(25) DEFAULT NULL,
+  `particular` varchar(255) DEFAULT NULL,
+  `acc_no` int(11) NOT NULL,
+  `qty` decimal(12,4) DEFAULT NULL,
+  `running` decimal(12,4) DEFAULT NULL,
+  `basic_unit` decimal(12,4) DEFAULT NULL,
+  `price` int(11) NOT NULL DEFAULT 0,
+  `in_out` int(11) NOT NULL,
+  `deliver` datetime DEFAULT NULL,
+  `run_serial` varchar(12) DEFAULT NULL,
+  `location` int(11) NOT NULL,
+  `remark1` varchar(95) DEFAULT NULL,
+  `remark` varchar(45) DEFAULT NULL,
+  `order_serial` varchar(12) DEFAULT NULL,
+  `receive_serial` varchar(12) DEFAULT NULL,
+  `debit` int(11) DEFAULT 0,
+  `credit` int(11) DEFAULT 0,
+  PRIMARY KEY (`inventory_detail_id`),
+  KEY `Acc_No_index` (`acc_no`),
+  KEY `Price_index` (`price`),
+  KEY `InoutFactor_index` (`in_out`),
+  KEY `Location_index` (`location`),
+  KEY `id_inv_num_idx` (`invoice_num`),
+  KEY `id_run_serial_idx` (`run_serial`),
+  KEY `po2_detail_fk_inventory_detail_idx` (`other_ref`),
+  KEY `idx_inv_order_partner` (`order_serial`,`partner_id`)
+) ENGINE=InnoDB AUTO_INCREMENT=662845 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
 
 CREATE TABLE `po2` (
   `po2_id` int(11) NOT NULL AUTO_INCREMENT,
@@ -368,35 +401,6 @@ CREATE TABLE `po2_detail` (
   KEY `po2_detail_inventory_detail_id_idx` (`other_ref`),
   CONSTRAINT `po2_detail_fk_inventory_detail` FOREIGN KEY (`other_ref`) REFERENCES `inventory_detail` (`inventory_detail_id`) ON DELETE CASCADE ON UPDATE NO ACTION
 ) ENGINE=InnoDB AUTO_INCREMENT=157131 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
-CREATE TABLE `production_order` (
-  `production_order_id` bigint(20) NOT NULL AUTO_INCREMENT,
-  `production_no` varchar(20) DEFAULT NULL,
-  `factory_id` varchar(25) DEFAULT NULL,
-  `planned_start_date` date DEFAULT NULL,
-  `planned_finish_date` date DEFAULT NULL,
-  `actual_finish_date` date DEFAULT NULL,
-  `status` enum('OPEN','IN_PROGRESS','PARTIAL','COMPLETED','CANCELLED') DEFAULT NULL,
-  `source_type` varchar(30) DEFAULT NULL,
-  `source_id` bigint(20) DEFAULT NULL,
-  `remark` varchar(255) DEFAULT NULL,
-  `completed_detail_count` int(10) unsigned NOT NULL DEFAULT 0,
-  `total_detail_count` int(10) unsigned NOT NULL DEFAULT 0,
-  PRIMARY KEY (`production_order_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
-CREATE TABLE `production_order_detail` (
-  `production_order_detail_id` bigint(20) NOT NULL AUTO_INCREMENT,
-  `production_order_id` bigint(20) DEFAULT NULL,
-  `product_id` varchar(45) DEFAULT NULL,
-  `qty_ordered` decimal(18,4) DEFAULT NULL,
-  `qty_completed` decimal(18,4) DEFAULT NULL,
-  `marked_completed_at` datetime DEFAULT NULL,
-  `marked_completed_by` varchar(45) DEFAULT NULL,
-  PRIMARY KEY (`production_order_detail_id`),
-  KEY `production_order_id` (`production_order_id`),
-  CONSTRAINT `production_order_detail_ibfk_1` FOREIGN KEY (`production_order_id`) REFERENCES `production_order` (`production_order_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 
 CREATE TABLE `product_invoice_f` (
@@ -486,65 +490,6 @@ CREATE TABLE `purchase_invoice_detail` (
 ) ENGINE=InnoDB AUTO_INCREMENT=17808 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 
-CREATE TABLE `scm_job` (
-  `scm_job_id` bigint(20) NOT NULL AUTO_INCREMENT,
-  `job_no` varchar(20) DEFAULT NULL,
-  `job_type` enum('PURCHASE_TRANSPORT','FACTORY_TRANSPORT','PRODUCTION','RETURN_TRANSPORT','DELIVERY') DEFAULT NULL,
-  `source_type` varchar(30) DEFAULT NULL,
-  `source_id` bigint(20) DEFAULT NULL,
-  `from_location_id` int(11) DEFAULT NULL,
-  `to_location_id` int(11) DEFAULT NULL,
-  `planned_date` date DEFAULT NULL,
-  `due_date` date DEFAULT NULL,
-  `status` enum('OPEN','PARTIAL','COMPLETED','CANCELLED') DEFAULT NULL,
-  `completion_percent` decimal(5,2) DEFAULT NULL,
-  `created_at` datetime DEFAULT NULL,
-  `completed_at` datetime DEFAULT NULL,
-  `remark` varchar(255) DEFAULT NULL,
-  PRIMARY KEY (`scm_job_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
-CREATE TABLE `scm_job_detail` (
-  `scm_job_detail_id` bigint(20) NOT NULL AUTO_INCREMENT,
-  `scm_job_id` bigint(20) DEFAULT NULL,
-  `product_id` varchar(45) DEFAULT NULL,
-  `qty_required` decimal(18,4) DEFAULT NULL,
-  `qty_completed` decimal(18,4) DEFAULT 0.0000,
-  PRIMARY KEY (`scm_job_detail_id`),
-  KEY `scm_job_id` (`scm_job_id`),
-  CONSTRAINT `scm_job_detail_ibfk_1` FOREIGN KEY (`scm_job_id`) REFERENCES `scm_job` (`scm_job_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
-CREATE TABLE `transport_plan` (
-  `transport_plan_id` bigint(20) NOT NULL AUTO_INCREMENT,
-  `plan_no` varchar(20) DEFAULT NULL,
-  `truck_id` int(11) DEFAULT NULL,
-  `driver_id` int(11) DEFAULT NULL,
-  `plan_date` date DEFAULT NULL,
-  `start_location` int(11) DEFAULT NULL,
-  `end_location` int(11) DEFAULT NULL,
-  `departure_time` datetime DEFAULT NULL,
-  `estimated_return_time` datetime DEFAULT NULL,
-  `status` enum('PLANNED','LOADING','ON_ROUTE','COMPLETED','CANCELLED') DEFAULT NULL,
-  `remark` varchar(255) DEFAULT NULL,
-  `created_by` varchar(45) DEFAULT NULL,
-  `created_at` datetime DEFAULT NULL,
-  PRIMARY KEY (`transport_plan_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
-CREATE TABLE `transport_plan_job` (
-  `transport_plan_job_id` bigint(20) NOT NULL AUTO_INCREMENT,
-  `transport_plan_id` bigint(20) DEFAULT NULL,
-  `scm_job_id` bigint(20) DEFAULT NULL,
-  `sequence_no` int(11) DEFAULT NULL,
-  `qty_assigned` decimal(18,4) DEFAULT NULL,
-  `status` enum('PLANNED','LOADED','DELIVERED') DEFAULT NULL,
-  PRIMARY KEY (`transport_plan_job_id`),
-  KEY `transport_plan_id` (`transport_plan_id`),
-  KEY `scm_job_id` (`scm_job_id`),
-  CONSTRAINT `transport_plan_job_ibfk_1` FOREIGN KEY (`transport_plan_id`) REFERENCES `transport_plan` (`transport_plan_id`),
-  CONSTRAINT `transport_plan_job_ibfk_2` FOREIGN KEY (`scm_job_id`) REFERENCES `scm_job` (`scm_job_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 CREATE TABLE `vendor1` (
   `vendor1_id` int(11) NOT NULL AUTO_INCREMENT,
