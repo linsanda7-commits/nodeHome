@@ -9,6 +9,8 @@ router.post('/scm/form', productionOrderController.saveScmJob);
 router.get('/transport-plan', productionOrderController.displayTransportPlans);
 router.get('/transport-plan/form', productionOrderController.showTransportPlanForm);
 router.post('/transport-plan/form', productionOrderController.saveTransportPlan);
+router.get('/transport-plan/:transportPlanId/edit', productionOrderController.showEditTransportPlanForm);
+router.post('/transport-plan/:transportPlanId/edit', productionOrderController.updateTransportPlan);
 router.get('/create', productionOrderController.showCreateForm);
 router.post('/create', productionOrderController.processCreateForm);
 router.post('/:orderId/details/:detailId/progress', productionOrderController.updateDetailProgress);

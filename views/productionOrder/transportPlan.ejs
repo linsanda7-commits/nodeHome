@@ -32,6 +32,12 @@
         .panel-header { padding: 16px 18px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; gap: 12px; }
         .panel-header h2 { margin: 0; font-size: 18px; }
         .small { color: var(--muted); font-size: 13px; }
+        .filters { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; margin-bottom: 18px; box-shadow: 0 10px 22px rgba(15, 23, 42, 0.04); }
+        .filter-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+        .filter-field { display: flex; flex-direction: column; gap: 6px; min-width: 180px; }
+        .filter-field label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+        .filter-field input { border: 1px solid #cfd6de; border-radius: 10px; padding: 10px 12px; font-size: 14px; }
+        .filter-actions { display: flex; gap: 8px; flex-wrap: wrap; }
         .table-wrap { overflow-x: auto; }
         table { width: 100%; border-collapse: collapse; min-width: 1100px; }
         th, td { border-bottom: 1px solid var(--line); padding: 12px 10px; text-align: left; vertical-align: top; font-size: 14px; }
@@ -43,10 +49,13 @@
         .completed { background: #dcfce7; color: #15803d; }
         .cancelled { background: #fee2e2; color: #b91c1c; }
         .action-btn { border: 0; border-radius: 8px; padding: 9px 14px; background: var(--accent); color: #fff; cursor: pointer; }
+        .action-btn.secondary { background: #475569; }
+        .action-row { display: flex; gap: 8px; flex-wrap: wrap; }
         .empty { text-align: center; padding: 30px 16px; color: var(--muted); }
         .modal { display: none; position: fixed; inset: 0; z-index: 20; background: rgba(15, 23, 42, 0.55); padding: 24px; }
         .modal-content { max-width: 1100px; margin: 3vh auto 0; background: #fff; border-radius: 16px; overflow: hidden; box-shadow: 0 20px 50px rgba(0,0,0,0.18); }
         .modal-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 18px; border-bottom: 1px solid var(--line); }
+        .modal-header-actions { display: flex; gap: 8px; align-items: center; }
         .close { border: 0; background: transparent; font-size: 22px; cursor: pointer; color: var(--muted); }
         .modal-body { padding: 18px; }
         .details-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
@@ -61,6 +70,7 @@
 <%
     const transportPlans = Array.isArray(plans) ? plans : [];
     const jobsLookup = (typeof planJobsByPlan !== 'undefined' && planJobsByPlan) ? planJobsByPlan : {};
+    const activeFilter = typeof filter !== 'undefined' && filter ? filter : { startDate: '', endDate: '' };
 
     function toText(value) {
         if (value === null || value === undefined || value === '') return '';
@@ -99,6 +109,23 @@
             <h1>SCM Transport Plan Schedule</h1>
             <p>Central dispatch scheduling for active SCM transport jobs.</p>
         </div>
+    </div>
+
+    <div class="filters">
+        <form method="GET" action="/productionOrders/transport-plan" class="filter-row">
+            <div class="filter-field">
+                <label for="start_date">Start Date</label>
+                <input type="date" id="start_date" name="start_date" value="<%= activeFilter.startDate || '' %>">
+            </div>
+            <div class="filter-field">
+                <label for="end_date">End Date</label>
+                <input type="date" id="end_date" name="end_date" value="<%= activeFilter.endDate || '' %>">
+            </div>
+            <div class="filter-actions">
+                <button type="submit" class="action-btn">Apply Range</button>
+                <button type="button" class="action-btn secondary" onclick="window.location.href='/productionOrders/transport-plan'">Reset</button>
+            </div>
+        </form>
     </div>
 
     <div class="stats">
@@ -155,7 +182,12 @@
                                 </td>
                                 <td><span class="badge <%= badgeClass(plan.status) %>"><%= toText(plan.status || 'PLANNED') %></span></td>
                                 <td><%= linkedJobs.length %></td>
-                                <td><button type="button" class="action-btn" onclick="showPlanDetails('<%= String(planId) %>')">View Details</button></td>
+                                <td>
+                                    <div class="action-row">
+                                        <button type="button" class="action-btn" onclick="showPlanDetails('<%= String(planId) %>')">View Details</button>
+                                        <button type="button" class="action-btn secondary" onclick="location.href='/productionOrders/transport-plan/<%= String(planId) %>/edit'">Edit</button>
+                                    </div>
+                                </td>
                             </tr>
                         <% }) %>
                     <% } else { %>
@@ -174,7 +206,10 @@
                 <h3 id="modalTitle">SCM Transport Plan Details</h3>
                 <div class="small" id="modalSubtitle"></div>
             </div>
-            <button class="close" type="button" onclick="closeModal()">&times;</button>
+            <div class="modal-header-actions">
+                <button id="editPlanButton" class="action-btn secondary" type="button" onclick="editCurrentPlan()">Edit Plan</button>
+                <button class="close" type="button" onclick="closeModal()">&times;</button>
+            </div>
         </div>
         <div class="modal-body">
             <div class="details-grid" id="planSummary"></div>
@@ -232,6 +267,8 @@
         const body = document.getElementById('detailBody');
         if (!plan) return;
 
+        modal.dataset.planId = String(planId);
+
         document.getElementById('modalTitle').textContent = 'SCM Transport Plan ' + (plan.plan_no || planId);
         document.getElementById('modalSubtitle').textContent = 'Vehicle: ' + (plan.truck_id || '') + ' | Operator: ' + (plan.driver_id || '') + ' | Status: ' + (plan.status || 'PLANNED');
 
@@ -264,6 +301,13 @@
         }
 
         modal.style.display = 'block';
+    }
+
+    function editCurrentPlan() {
+        const modal = document.getElementById('detailsModal');
+        const planId = modal.dataset.planId;
+        if (!planId) return;
+        window.location.href = '/productionOrders/transport-plan/' + encodeURIComponent(planId) + '/edit';
     }
 
     function closeModal() {

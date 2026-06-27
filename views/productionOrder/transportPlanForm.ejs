@@ -2,7 +2,7 @@
 <html>
 <head>
     <meta charset="utf-8" />
-    <title>Transport Plan Form</title>
+    <title><%= typeof pageTitle !== 'undefined' ? pageTitle : 'Transport Plan Form' %></title>
     <style>
         :root {
             --bg: #f5f7fb;
@@ -80,6 +80,17 @@
     const selectedPlanDate = typeof defaultPlanDate !== 'undefined' ? defaultPlanDate : '';
     const availableScmJobs = Array.isArray(scmJobs) ? scmJobs : [];
     const vendorList = typeof vendorOptions !== 'undefined' && Array.isArray(vendorOptions) ? vendorOptions : [];
+    const currentPlan = typeof editingPlan !== 'undefined' && editingPlan ? editingPlan : {};
+    const initialJobRows = Array.isArray(planJobs) && planJobs.length ? planJobs : [{}];
+    const startLocationPartnerIdValue = typeof selectedStartLocationPartnerId !== 'undefined' ? selectedStartLocationPartnerId : '';
+    const endLocationPartnerIdValue = typeof selectedEndLocationPartnerId !== 'undefined' ? selectedEndLocationPartnerId : '';
+    const transportPlanFormAction = typeof formAction !== 'undefined' && formAction ? formAction : '/productionOrders/transport-plan/form';
+    const transportPlanSubmitLabel = typeof submitLabel !== 'undefined' && submitLabel ? submitLabel : 'Save Transport Plan';
+    const transportPlanHeading = typeof heading !== 'undefined' && heading ? heading : 'SCM Transport Plan Entry';
+    const transportPlanDescription = typeof description !== 'undefined' && description ? description : 'Use transport_plan to sequence transport work against active SCM transport jobs.';
+    const transportPlanPanelDescription = typeof formMode !== 'undefined' && formMode === 'edit'
+        ? 'Edit the existing header and reassign the transport jobs for this plan.'
+        : 'Create a transport header then assign one or more open SCM transport jobs to the route.';
 %>
 
 <div class="shell">
@@ -90,18 +101,18 @@
 
     <div class="hero">
         <div>
-            <h1>SCM Transport Plan Entry</h1>
-            <p>Use <strong>transport_plan</strong> to sequence transport work against active SCM transport jobs.</p>
+            <h1><%= transportPlanHeading %></h1>
+            <p><%= transportPlanDescription %></p>
         </div>
     </div>
 
     <div class="panel">
         <div class="panel-header">
             <h2>Transport Plan Form</h2>
-            <div class="small">Create a transport header then assign one or more open SCM transport jobs to the route.</div>
+            <div class="small"><%= transportPlanPanelDescription %></div>
         </div>
 
-        <form action="/productionOrders/transport-plan/form" method="POST">
+        <form action="<%= transportPlanFormAction %>" method="POST">
             <div class="grid">
                 <div class="field">
                     <label for="plan_no">Plan No</label>
@@ -109,53 +120,53 @@
                 </div>
                 <div class="field">
                     <label for="truck_id">Vehicle ID</label>
-                    <input type="number" id="truck_id" name="truck_id" min="0" required>
+                    <input type="number" id="truck_id" name="truck_id" min="0" required value="<%= currentPlan.truck_id || '' %>">
                 </div>
                 <div class="field">
                     <label for="driver_id">Operator ID</label>
-                    <input type="number" id="driver_id" name="driver_id" min="0" required>
+                    <input type="number" id="driver_id" name="driver_id" min="0" required value="<%= currentPlan.driver_id || '' %>">
                 </div>
                 <div class="field">
                     <label for="plan_date">Plan Date</label>
-                    <input type="date" id="plan_date" name="plan_date" value="<%= selectedPlanDate %>" required>
+                    <input type="date" id="plan_date" name="plan_date" value="<%= currentPlan.plan_date || selectedPlanDate %>" required>
                 </div>
 
                 <div class="field">
                     <label for="start_location">From Location Partner ID</label>
-                    <input type="text" id="start_location_partner_id" list="vendorPartnerList" autocomplete="off" placeholder="Search partner_id" data-location-target="start">
-                    <input type="hidden" id="start_location" name="start_location">
+                    <input type="text" id="start_location_partner_id" list="vendorPartnerList" autocomplete="off" placeholder="Search partner_id" data-location-target="start" value="<%= startLocationPartnerIdValue %>">
+                    <input type="hidden" id="start_location" name="start_location" value="<%= currentPlan.start_location || '' %>">
                     <div class="small" id="start_location_hint">Select a partner_id to populate vendor1_id.</div>
                 </div>
                 <div class="field">
                     <label for="end_location">To Location Partner ID</label>
-                    <input type="text" id="end_location_partner_id" list="vendorPartnerList" autocomplete="off" placeholder="Search partner_id" data-location-target="end">
-                    <input type="hidden" id="end_location" name="end_location">
+                    <input type="text" id="end_location_partner_id" list="vendorPartnerList" autocomplete="off" placeholder="Search partner_id" data-location-target="end" value="<%= endLocationPartnerIdValue %>">
+                    <input type="hidden" id="end_location" name="end_location" value="<%= currentPlan.end_location || '' %>">
                     <div class="small" id="end_location_hint">Select a partner_id to populate vendor1_id.</div>
                 </div>
                 <div class="field">
                     <label for="departure_time">Dispatch Time</label>
-                    <input type="datetime-local" id="departure_time" name="departure_time">
+                    <input type="datetime-local" id="departure_time" name="departure_time" value="<%= currentPlan.departure_time || '' %>">
                 </div>
                 <div class="field">
                     <label for="estimated_return_time">Estimated Return Time</label>
-                    <input type="datetime-local" id="estimated_return_time" name="estimated_return_time">
+                    <input type="datetime-local" id="estimated_return_time" name="estimated_return_time" value="<%= currentPlan.estimated_return_time || '' %>">
                 </div>
 
                 <div class="field">
                     <label for="status">Plan Status</label>
                     <select id="status" name="status" required>
                         <% planStatuses.forEach(function(status) { %>
-                            <option value="<%= status %>" <%= status === 'PLANNED' ? 'selected' : '' %>><%= status %></option>
+                            <option value="<%= status %>" <%= String(currentPlan.status || 'PLANNED') === status ? 'selected' : '' %>><%= status %></option>
                         <% }); %>
                     </select>
                 </div>
                 <div class="field">
                     <label for="created_by">Planned By</label>
-                    <input type="text" id="created_by" name="created_by" placeholder="username or planner name">
+                    <input type="text" id="created_by" name="created_by" placeholder="username or planner name" value="<%= currentPlan.created_by || '' %>">
                 </div>
                 <div class="field full">
                     <label for="remark">Remark</label>
-                    <textarea id="remark" name="remark" placeholder="route notes, loading priority, or transfer notes"></textarea>
+                    <textarea id="remark" name="remark" placeholder="route notes, loading priority, or transfer notes"><%= currentPlan.remark || '' %></textarea>
                 </div>
             </div>
 
@@ -180,33 +191,35 @@
                         </tr>
                     </thead>
                     <tbody id="jobRows">
-                        <tr>
-                            <td>1</td>
-                            <td>
-                                <select name="scm_job_id" required>
-                                    <option value="">Select transport SCM job</option>
-                                    <% availableScmJobs.forEach(function(job) { %>
-                                        <option value="<%= job.scm_job_id %>"><%= job.job_no || ('#' + job.scm_job_id) %> - <%= (job.source_type || job.job_type || '').replace(/_/g, ' ') %> (<%= job.status || '' %>)</option>
-                                    <% }); %>
-                                </select>
-                            </td>
-                            <td><input type="number" name="sequence_no" min="1" value="1" required></td>
-                            <td><input type="number" name="qty_assigned" min="0" step="0.0001" value="0"></td>
-                            <td>
-                                <select name="job_status" required>
-                                    <% assignmentStatuses.forEach(function(status) { %>
-                                        <option value="<%= status %>" <%= status === 'PLANNED' ? 'selected' : '' %>><%= status %></option>
-                                    <% }); %>
-                                </select>
-                            </td>
-                            <td><button type="button" class="danger" onclick="removeJobRow(this)">Remove</button></td>
-                        </tr>
+                        <% initialJobRows.forEach(function(job, index) { %>
+                            <tr>
+                                <td><%= index + 1 %></td>
+                                <td>
+                                    <select name="scm_job_id" required>
+                                        <option value="">Select transport SCM job</option>
+                                        <% availableScmJobs.forEach(function(option) { %>
+                                            <option value="<%= option.scm_job_id %>" <%= String(job.scm_job_id || '') === String(option.scm_job_id) ? 'selected' : '' %>><%= option.job_no || ('#' + option.scm_job_id) %> - <%= (option.source_type || option.job_type || '').replace(/_/g, ' ') %> (<%= option.status || '' %>)</option>
+                                        <% }); %>
+                                    </select>
+                                </td>
+                                <td><input type="number" name="sequence_no" min="1" value="<%= job.sequence_no || (index + 1) %>" required></td>
+                                <td><input type="number" name="qty_assigned" min="0" step="0.0001" value="<%= job.qty_assigned != null ? job.qty_assigned : 0 %>"></td>
+                                <td>
+                                    <select name="job_status" required>
+                                        <% assignmentStatuses.forEach(function(status) { %>
+                                            <option value="<%= status %>" <%= String(job.status || 'PLANNED') === status ? 'selected' : '' %>><%= status %></option>
+                                        <% }); %>
+                                    </select>
+                                </td>
+                                <td><button type="button" class="danger" onclick="removeJobRow(this)">Remove</button></td>
+                            </tr>
+                        <% }); %>
                     </tbody>
                 </table>
             </div>
 
             <div class="actions">
-                <button type="submit" class="primary">Save Transport Plan</button>
+                <button type="submit" class="primary"><%= transportPlanSubmitLabel %></button>
                 <button type="button" class="secondary" onclick="location.href='/productionOrders/transport-plan'">Cancel</button>
             </div>
         </form>
@@ -261,6 +274,9 @@
         syncLocationField('start');
         syncLocationField('end');
     });
+
+    syncLocationField('start');
+    syncLocationField('end');
 
     const jobOptionsHtml = `
         <option value="">Select transport SCM job</option>

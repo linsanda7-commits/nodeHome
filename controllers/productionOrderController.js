@@ -11,6 +11,256 @@ function sanitizeRow(row) {
   );
 }
 
+function formatDateInput(value) {
+  if (!value) return '';
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function formatDateTimeInput(value) {
+  if (!value) return '';
+
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  const hours = String(date.getHours()).padStart(2, '0');
+  const minutes = String(date.getMinutes()).padStart(2, '0');
+  return `${year}-${month}-${day}T${hours}:${minutes}`;
+}
+
+function addDays(date, days) {
+  const nextDate = new Date(date);
+  nextDate.setDate(nextDate.getDate() + days);
+  return nextDate;
+}
+
+function getTransportPlanRange(query = {}) {
+  const today = new Date();
+  let startDate = formatDateInput(query.start_date) || formatDateInput(today);
+  let endDate = formatDateInput(query.end_date) || formatDateInput(addDays(today, 3));
+
+  if (startDate && endDate && startDate > endDate) {
+    const swapped = startDate;
+    startDate = endDate;
+    endDate = swapped;
+  }
+
+  return { startDate, endDate };
+}
+
+function mergeTransportPlanJobs(activeJobs, linkedJobs) {
+  const merged = new Map();
+
+  (activeJobs || []).forEach(job => {
+    const key = String(job.scm_job_id);
+    if (!merged.has(key)) merged.set(key, job);
+  });
+
+  (linkedJobs || []).forEach(job => {
+    const key = String(job.scm_job_id);
+    if (!merged.has(key)) merged.set(key, job);
+  });
+
+  return Array.from(merged.values());
+}
+
+async function getTransportPlanById(transportPlanId) {
+  const rows = await db.query(
+    `
+      SELECT
+        transport_plan_id,
+        plan_no,
+        truck_id,
+        driver_id,
+        plan_date,
+        start_location,
+        end_location,
+        departure_time,
+        estimated_return_time,
+        status,
+        remark,
+        created_by,
+        created_at
+      FROM transport_plan
+      WHERE transport_plan_id = ?
+      LIMIT 1
+    `,
+    [transportPlanId]
+  );
+
+  const row = sanitizeRow((rows && rows[0]) || {});
+  if (!row.transport_plan_id) return null;
+
+  return {
+    ...row,
+    plan_date: formatDateInput(row.plan_date),
+    departure_time: formatDateTimeInput(row.departure_time),
+    estimated_return_time: formatDateTimeInput(row.estimated_return_time),
+    created_at: row.created_at ? new Date(row.created_at) : null
+  };
+}
+
+async function getTransportPlanJobs(transportPlanId) {
+  const rows = await db.query(
+    `
+      SELECT
+        tpj.transport_plan_job_id,
+        tpj.transport_plan_id,
+        tpj.scm_job_id,
+        tpj.sequence_no,
+        tpj.qty_assigned,
+        tpj.status,
+        sj.job_no,
+        sj.job_type,
+        sj.source_type,
+        sj.source_id,
+        sj.status AS job_status
+      FROM transport_plan_job AS tpj
+      LEFT JOIN scm_job AS sj
+        ON sj.scm_job_id = tpj.scm_job_id
+      WHERE tpj.transport_plan_id = ?
+      ORDER BY tpj.sequence_no, tpj.transport_plan_job_id
+    `,
+    [transportPlanId]
+  );
+
+  return (rows || []).map(sanitizeRow);
+}
+
+async function getTransportPlanJobOptions(linkedJobs = []) {
+  const activeJobsRaw = await db.query(`
+    SELECT
+      scm_job_id,
+      job_no,
+      job_type,
+      source_type,
+      source_id,
+      status
+    FROM scm_job
+    WHERE job_type IN ('PURCHASE_TRANSPORT', 'FACTORY_TRANSPORT', 'RETURN_TRANSPORT', 'DELIVERY')
+      AND status IN ('OPEN', 'PARTIAL')
+    ORDER BY scm_job_id DESC
+    LIMIT 500
+  `);
+
+  const activeJobs = (activeJobsRaw || []).map(sanitizeRow);
+  return mergeTransportPlanJobs(activeJobs, linkedJobs);
+}
+
+async function persistTransportPlan(reqBody, transportPlanId = null) {
+  const {
+    plan_no,
+    truck_id,
+    driver_id,
+    plan_date,
+    start_location,
+    end_location,
+    departure_time,
+    estimated_return_time,
+    status,
+    remark,
+    created_by,
+    scm_job_id,
+    sequence_no,
+    qty_assigned,
+    job_status
+  } = reqBody;
+
+  const normalizedPlanNo = plan_no || await getNextTransportPlanNo();
+  const jobs = normalizeTransportPlanJobs(scm_job_id, sequence_no, qty_assigned, job_status);
+
+  const conn = await db.getConnection();
+  try {
+    await conn.beginTransaction();
+
+    let savedTransportPlanId = transportPlanId;
+
+    if (transportPlanId) {
+      await conn.query(
+        `
+          UPDATE transport_plan
+          SET plan_no = ?, truck_id = ?, driver_id = ?, plan_date = ?, start_location = ?, end_location = ?, departure_time = ?, estimated_return_time = ?, status = ?, remark = ?, created_by = ?
+          WHERE transport_plan_id = ?
+        `,
+        [
+          normalizedPlanNo,
+          truck_id ? Number(truck_id) : null,
+          driver_id ? Number(driver_id) : null,
+          plan_date || null,
+          start_location ? Number(start_location) : null,
+          end_location ? Number(end_location) : null,
+          normalizeDateTimeInput(departure_time),
+          normalizeDateTimeInput(estimated_return_time),
+          status || 'PLANNED',
+          remark || null,
+          created_by || null,
+          transportPlanId
+        ]
+      );
+
+      await conn.query('DELETE FROM transport_plan_job WHERE transport_plan_id = ?', [transportPlanId]);
+    } else {
+      const planResult = await conn.query(
+        `
+          INSERT INTO transport_plan
+            (plan_no, truck_id, driver_id, plan_date, start_location, end_location, departure_time, estimated_return_time, status, remark, created_by, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
+        `,
+        [
+          normalizedPlanNo,
+          truck_id ? Number(truck_id) : null,
+          driver_id ? Number(driver_id) : null,
+          plan_date || null,
+          start_location ? Number(start_location) : null,
+          end_location ? Number(end_location) : null,
+          normalizeDateTimeInput(departure_time),
+          normalizeDateTimeInput(estimated_return_time),
+          status || 'PLANNED',
+          remark || null,
+          created_by || null
+        ]
+      );
+
+      savedTransportPlanId = planResult.insertId;
+    }
+
+    const insertJobSql = `
+      INSERT INTO transport_plan_job
+        (transport_plan_id, scm_job_id, sequence_no, qty_assigned, status)
+      VALUES (?, ?, ?, ?, ?)
+    `;
+
+    for (const line of jobs) {
+      if (!line.scm_job_id) continue;
+      await conn.query(insertJobSql, [
+        savedTransportPlanId,
+        Number(line.scm_job_id),
+        line.sequence_no,
+        line.qty_assigned,
+        line.status
+      ]);
+    }
+
+    await conn.commit();
+    return savedTransportPlanId;
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
+  }
+}
+
 module.exports = {
   displayProductionOrders: async (req, res) => {
     try {
@@ -608,30 +858,25 @@ module.exports = {
         ORDER BY partner_id
       `);
       const vendorOptions = (vendorOptionsRaw || []).map(sanitizeRow);
-
-      const scmJobsRaw = await db.query(`
-        SELECT
-          scm_job_id,
-          job_no,
-          job_type,
-          source_type,
-          source_id,
-          status
-        FROM scm_job
-        WHERE job_type IN ('PURCHASE_TRANSPORT', 'FACTORY_TRANSPORT', 'RETURN_TRANSPORT', 'DELIVERY')
-          AND status IN ('OPEN', 'PARTIAL')
-        ORDER BY scm_job_id DESC
-        LIMIT 500
-      `);
-      const scmJobs = (scmJobsRaw || []).map(sanitizeRow);
+      const scmJobs = await getTransportPlanJobOptions();
 
       res.render('productionOrder/transportPlanForm', {
         statuses,
         jobStatuses,
         planNo,
-        defaultPlanDate: today.toISOString().slice(0, 10),
+        defaultPlanDate: formatDateInput(today),
         scmJobs,
-        vendorOptions
+        vendorOptions,
+        formAction: '/productionOrders/transport-plan/form',
+        submitLabel: 'Save Transport Plan',
+        pageTitle: 'Transport Plan Form',
+        heading: 'SCM Transport Plan Entry',
+        description: 'Use transport_plan to sequence transport work against active SCM transport jobs.',
+        formMode: 'create',
+        editingPlan: null,
+        planJobs: [],
+        selectedStartLocationPartnerId: '',
+        selectedEndLocationPartnerId: ''
       });
     } catch (err) {
       console.error('productionOrderController showTransportPlanForm error:', err);
@@ -639,88 +884,85 @@ module.exports = {
     }
   },
 
+  showEditTransportPlanForm: async (req, res) => {
+    try {
+      const statuses = ['PLANNED', 'LOADING', 'ON_ROUTE', 'COMPLETED', 'CANCELLED'];
+      const jobStatuses = ['PLANNED', 'LOADED', 'DELIVERED'];
+      const transportPlanId = Number(req.params.transportPlanId);
+
+      const editingPlan = await getTransportPlanById(transportPlanId);
+      if (!editingPlan) {
+        return res.status(404).send('Transport plan not found');
+      }
+
+      const planJobs = await getTransportPlanJobs(transportPlanId);
+      const scmJobs = await getTransportPlanJobOptions(planJobs);
+      const vendorOptionsRaw = await db.query(`
+        SELECT
+          vendor1_id,
+          partner_id,
+          name1,
+          name2
+        FROM vendor1
+        ORDER BY partner_id
+      `);
+      const vendorOptions = (vendorOptionsRaw || []).map(sanitizeRow);
+      const startVendor = vendorOptions.find(vendor => String(vendor.vendor1_id) === String(editingPlan.start_location || '')) || null;
+      const endVendor = vendorOptions.find(vendor => String(vendor.vendor1_id) === String(editingPlan.end_location || '')) || null;
+
+      res.render('productionOrder/transportPlanForm', {
+        statuses,
+        jobStatuses,
+        planNo: editingPlan.plan_no || '',
+        defaultPlanDate: editingPlan.plan_date || '',
+        scmJobs,
+        vendorOptions,
+        formAction: `/productionOrders/transport-plan/${transportPlanId}/edit`,
+        submitLabel: 'Update Transport Plan',
+        pageTitle: `Edit Transport Plan ${editingPlan.plan_no || transportPlanId}`,
+        heading: 'Edit SCM Transport Plan',
+        description: 'Update the plan header, timing, route, and assigned jobs.',
+        formMode: 'edit',
+        editingPlan,
+        planJobs,
+        selectedStartLocationPartnerId: startVendor ? startVendor.partner_id : '',
+        selectedEndLocationPartnerId: endVendor ? endVendor.partner_id : ''
+      });
+    } catch (err) {
+      console.error('productionOrderController showEditTransportPlanForm error:', err);
+      res.status(500).send('Error loading transport plan edit form');
+    }
+  },
+
   saveTransportPlan: async (req, res) => {
     try {
-      const {
-        plan_no,
-        truck_id,
-        driver_id,
-        plan_date,
-        start_location,
-        end_location,
-        departure_time,
-        estimated_return_time,
-        status,
-        remark,
-        created_by,
-        scm_job_id,
-        sequence_no,
-        qty_assigned,
-        job_status
-      } = req.body;
-
-      const normalizedPlanNo = plan_no || await getNextTransportPlanNo();
-      const jobs = normalizeTransportPlanJobs(scm_job_id, sequence_no, qty_assigned, job_status);
-
-      const conn = await db.getConnection();
-      try {
-        await conn.beginTransaction();
-
-        const insertPlanSql = `
-          INSERT INTO transport_plan
-            (plan_no, truck_id, driver_id, plan_date, start_location, end_location, departure_time, estimated_return_time, status, remark, created_by, created_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
-        `;
-
-        const planResult = await conn.query(insertPlanSql, [
-          normalizedPlanNo,
-          truck_id ? Number(truck_id) : null,
-          driver_id ? Number(driver_id) : null,
-          plan_date || null,
-          start_location ? Number(start_location) : null,
-          end_location ? Number(end_location) : null,
-          normalizeDateTimeInput(departure_time),
-          normalizeDateTimeInput(estimated_return_time),
-          status || 'PLANNED',
-          remark || null,
-          created_by || null
-        ]);
-
-        const transportPlanId = planResult.insertId;
-
-        const insertJobSql = `
-          INSERT INTO transport_plan_job
-            (transport_plan_id, scm_job_id, sequence_no, qty_assigned, status)
-          VALUES (?, ?, ?, ?, ?)
-        `;
-
-        for (const line of jobs) {
-          if (!line.scm_job_id) continue;
-          await conn.query(insertJobSql, [
-            transportPlanId,
-            Number(line.scm_job_id),
-            line.sequence_no,
-            line.qty_assigned,
-            line.status
-          ]);
-        }
-
-        await conn.commit();
+      await persistTransportPlan(req.body);
         res.redirect('/productionOrders/transport-plan');
-      } catch (err) {
-        await conn.rollback();
-        throw err;
-      } finally {
-        conn.release();
-      }
     } catch (err) {
       console.error('productionOrderController saveTransportPlan error:', err);
       res.status(500).send('Error saving transport plan');
     }
   },
 
+  updateTransportPlan: async (req, res) => {
+    try {
+      const transportPlanId = Number(req.params.transportPlanId);
+      const existingPlan = await getTransportPlanById(transportPlanId);
+      if (!existingPlan) {
+        return res.status(404).send('Transport plan not found');
+      }
+
+      await persistTransportPlan(req.body, transportPlanId);
+      res.redirect('/productionOrders/transport-plan');
+    } catch (err) {
+      console.error('productionOrderController updateTransportPlan error:', err);
+      res.status(500).send('Error updating transport plan');
+    }
+  },
+
   displayTransportPlans: async (req, res) => {
     try {
+      const filter = getTransportPlanRange(req.query);
       const plansRaw = await db.query(`
         SELECT
           transport_plan_id,
@@ -737,8 +979,9 @@ module.exports = {
           created_by,
           created_at
         FROM transport_plan
+        WHERE plan_date BETWEEN ? AND ?
         ORDER BY created_at DESC, transport_plan_id DESC
-      `);
+      `, [filter.startDate, filter.endDate]);
 
       const plans = (plansRaw || []).map(sanitizeRow).map(plan => ({
         ...plan,
@@ -780,7 +1023,7 @@ module.exports = {
         planJobsByPlan[key].push(job);
       });
 
-      res.render('productionOrder/transportPlan', { plans, planJobsByPlan });
+      res.render('productionOrder/transportPlan', { plans, planJobsByPlan, filter });
     } catch (err) {
       console.error('productionOrderController displayTransportPlans error:', err);
       res.status(500).send('Error fetching transport plans');
