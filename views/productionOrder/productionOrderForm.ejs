@@ -22,6 +22,9 @@
     </style>
 </head>
 <body>
+    <%
+        const vendorList = typeof vendorOptions !== 'undefined' && Array.isArray(vendorOptions) ? vendorOptions : [];
+    %>
     <div class="nav">
         <button onclick="location.href='/productionOrders'">Back to Orders</button>
     </div>
@@ -36,8 +39,10 @@
                 <input type="text" id="production_no" name="production_no" value="<%= productionNo || '' %>" required readonly>
             </div>
             <div class="field">
-                <label for="factory_id">Factory ID</label>
-                <input type="text" id="factory_id" name="factory_id">
+                <label for="factory_partner_id">Factory Partner ID</label>
+                <input type="text" id="factory_partner_id" list="vendorPartnerList" autocomplete="off" placeholder="Search partner_id">
+                <input type="hidden" id="factory_id" name="factory_id">
+                <div class="small" id="factory_id_hint">Select a partner_id to populate vendor1_id.</div>
             </div>
             <div class="field">
                 <label for="planned_start_date">Planned Start Date</label>
@@ -104,7 +109,48 @@
         <button type="submit" class="primary">Save Production Order</button>
     </form>
 
+    <datalist id="vendorPartnerList">
+        <% vendorList.forEach(function(vendor) { %>
+            <option value="<%= vendor.partner_id %>" data-vendor1-id="<%= vendor.vendor1_id %>"><%= vendor.vendor1_id %> - <%= vendor.partner_id %></option>
+        <% }); %>
+    </datalist>
+
     <script>
+        const vendorLookup = {};
+        Array.from(document.querySelectorAll('#vendorPartnerList option')).forEach(function(option) {
+            const partnerId = String(option.value || '').trim();
+            const vendor1Id = String(option.getAttribute('data-vendor1-id') || '').trim();
+            if (!partnerId) return;
+
+            vendorLookup[partnerId] = {
+                vendor1_id: vendor1Id,
+                partner_id: partnerId,
+                label: vendor1Id ? (vendor1Id + ' - ' + partnerId) : partnerId
+            };
+        });
+
+        function syncFactoryField() {
+            const partnerInput = document.getElementById('factory_partner_id');
+            const hiddenInput = document.getElementById('factory_id');
+            const hint = document.getElementById('factory_id_hint');
+            const entry = vendorLookup[String(partnerInput.value || '').trim()];
+
+            if (entry) {
+                hiddenInput.value = entry.vendor1_id;
+                hint.textContent = entry.label;
+                return;
+            }
+
+            hiddenInput.value = '';
+            hint.textContent = partnerInput.value ? 'Choose a valid partner_id from the list.' : 'Select a partner_id to populate vendor1_id.';
+        }
+
+        document.getElementById('factory_partner_id').addEventListener('input', syncFactoryField);
+
+        document.querySelector('form').addEventListener('submit', function() {
+            syncFactoryField();
+        });
+
         function addDetailRow() {
             const tbody = document.getElementById('detailRows');
             const tr = document.createElement('tr');

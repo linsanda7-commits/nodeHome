@@ -20,6 +20,7 @@
         .nav { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
         .nav button { border: 0; border-radius: 10px; padding: 10px 14px; cursor: pointer; background: #374151; color: #fff; }
         .nav button.primary { background: var(--primary); }
+        .nav button.secondary { background: #374151; }
         .nav button:hover, .action-btn:hover { opacity: 0.96; transform: translateY(-1px); }
         .hero { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 18px; }
         .hero h1 { margin: 0; font-size: 30px; }
@@ -64,6 +65,9 @@
 <%
     const jobs = Array.isArray(scmJobs) ? scmJobs : [];
     const detailsLookup = (typeof scmJobDetailsByJob !== 'undefined' && scmJobDetailsByJob) ? scmJobDetailsByJob : {};
+    const activeFilter = (typeof filter !== 'undefined' && filter) ? filter : {};
+    const startDateValue = activeFilter.start_date || '';
+    const endDateValue = activeFilter.end_date || '';
 
     function toText(value) {
         if (value === null || value === undefined || value === '') return '';
@@ -101,14 +105,40 @@
 %>
 <div class="shell">
     <div class="nav">
-        <button onclick="location.href='/productionOrders'">Home</button>
-        <button onclick="location.href='/productionOrders/scm/form'" class="primary">New SCM Job</button>
+        <button onclick="location.href='/menu'">Home</button>
+        <button onclick="location.href='/productionOrders'">Production Orders</button>
+        <button class="primary" onclick="location.href='/productionOrders/scm'">SCM Jobs</button>
+        <button class="secondary" onclick="location.href='/productionOrders/transport-plan'">Transport Plans</button>
+        <button onclick="location.href='/productionOrders/scm/form'">New SCM Job</button>
+    </div>
+
+    <div class="panel" style="margin-bottom: 18px;">
+        <div class="panel-header">
+            <div>
+                <h2>Filter Jobs</h2>
+                <div class="small">Limit the list by created date before loading the page.</div>
+            </div>
+        </div>
+        <form method="get" action="/productionOrders/scm" style="padding: 16px 18px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: end;">
+            <label style="display:block;">
+                <div class="small" style="margin-bottom: 6px;">Start Date</div>
+                <input type="date" name="start_date" value="<%= startDateValue %>" style="width:100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font: inherit;">
+            </label>
+            <label style="display:block;">
+                <div class="small" style="margin-bottom: 6px;">End Date</div>
+                <input type="date" name="end_date" value="<%= endDateValue %>" style="width:100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font: inherit;">
+            </label>
+            <div style="display:flex; gap: 8px; flex-wrap: wrap;">
+                <button type="submit" class="action-btn">Apply Filter</button>
+                <button type="button" class="action-btn" style="background:#374151;" onclick="location.href='/productionOrders/scm'">Reset</button>
+            </div>
+        </form>
     </div>
 
     <div class="hero">
         <div>
             <h1>Supply Chain Management Jobs</h1>
-            <p>View jobs saved from the SCM job form and inspect their detail lines.</p>
+            <p>Viewing jobs from <%= startDateValue || 'the recent window' %> to <%= endDateValue || 'today' %>.</p>
         </div>
     </div>
 
@@ -151,7 +181,10 @@
                                 <td><%= toText(job.job_no || jobId) %></td>
                                 <td><%= toText(job.job_type) %></td>
                                 <td><div><strong><%= toText(job.source_type) %></strong></div><div class="small">#<%= toText(job.source_id) %></div></td>
-                                <td><div><strong>From:</strong> <%= toText(job.from_location_id) %></div><div><strong>To:</strong> <%= toText(job.to_location_id) %></div></td>
+                                <td>
+                                    <div><strong>From:</strong> <%= toText(job.from_location_id) %> <span class="small"><%= job.from_location_partner_id ? '(' + toText(job.from_location_partner_id) + ')' : '' %></span></div>
+                                    <div><strong>To:</strong> <%= toText(job.to_location_id) %> <span class="small"><%= job.to_location_partner_id ? '(' + toText(job.to_location_partner_id) + ')' : '' %></span></div>
+                                </td>
                                 <td><div><strong>Plan:</strong> <%= toDate(job.planned_date) %></div><div><strong>Due:</strong> <%= toDate(job.due_date) %></div></td>
                                 <td><span class="badge <%= badgeClass(status) %>"><%= status %></span></td>
                                 <td>
@@ -244,7 +277,7 @@
             ['Job No', job.job_no || jobId],
             ['Job Type', job.job_type || ''],
             ['Source', (job.source_type || '') + (job.source_id != null ? ' #' + job.source_id : '')],
-            ['Route', 'From ' + (job.from_location_id || '') + ' to ' + (job.to_location_id || '')],
+            ['Route', 'From ' + (job.from_location_id || '') + (job.from_location_partner_id ? ' (' + job.from_location_partner_id + ')' : '') + ' to ' + (job.to_location_id || '') + (job.to_location_partner_id ? ' (' + job.to_location_partner_id + ')' : '')],
             ['Planned Date', job.planned_date ? String(job.planned_date).slice(0, 10) : ''],
             ['Due Date', job.due_date ? String(job.due_date).slice(0, 10) : ''],
             ['Completion', (job.completion_percent != null ? job.completion_percent : '0') + '%'],

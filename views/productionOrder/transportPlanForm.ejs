@@ -79,6 +79,7 @@
     const selectedPlanNo = typeof planNo !== 'undefined' ? planNo : '';
     const selectedPlanDate = typeof defaultPlanDate !== 'undefined' ? defaultPlanDate : '';
     const availableScmJobs = Array.isArray(scmJobs) ? scmJobs : [];
+    const vendorList = typeof vendorOptions !== 'undefined' && Array.isArray(vendorOptions) ? vendorOptions : [];
 %>
 
 <div class="shell">
@@ -120,12 +121,16 @@
                 </div>
 
                 <div class="field">
-                    <label for="start_location">Origin Location</label>
-                    <input type="number" id="start_location" name="start_location" min="0">
+                    <label for="start_location">From Location Partner ID</label>
+                    <input type="text" id="start_location_partner_id" list="vendorPartnerList" autocomplete="off" placeholder="Search partner_id" data-location-target="start">
+                    <input type="hidden" id="start_location" name="start_location">
+                    <div class="small" id="start_location_hint">Select a partner_id to populate vendor1_id.</div>
                 </div>
                 <div class="field">
-                    <label for="end_location">Destination Location</label>
-                    <input type="number" id="end_location" name="end_location" min="0">
+                    <label for="end_location">To Location Partner ID</label>
+                    <input type="text" id="end_location_partner_id" list="vendorPartnerList" autocomplete="off" placeholder="Search partner_id" data-location-target="end">
+                    <input type="hidden" id="end_location" name="end_location">
+                    <div class="small" id="end_location_hint">Select a partner_id to populate vendor1_id.</div>
                 </div>
                 <div class="field">
                     <label for="departure_time">Dispatch Time</label>
@@ -208,7 +213,55 @@
     </div>
 </div>
 
+<datalist id="vendorPartnerList">
+    <% vendorList.forEach(function(vendor) { %>
+        <option value="<%= vendor.partner_id %>" data-vendor1-id="<%= vendor.vendor1_id %>"><%= vendor.vendor1_id %> - <%= vendor.partner_id %></option>
+    <% }); %>
+</datalist>
+
 <script>
+    const vendorLookup = {};
+    Array.from(document.querySelectorAll('#vendorPartnerList option')).forEach(function(option) {
+        const partnerId = String(option.value || '').trim();
+        const vendor1Id = String(option.getAttribute('data-vendor1-id') || '').trim();
+        if (!partnerId) return;
+
+        vendorLookup[partnerId] = {
+            vendor1_id: vendor1Id,
+            partner_id: partnerId,
+            label: vendor1Id ? (vendor1Id + ' - ' + partnerId) : partnerId
+        };
+    });
+
+    function syncLocationField(prefix) {
+        const partnerInput = document.getElementById(prefix + '_location_partner_id');
+        const hiddenInput = document.getElementById(prefix + '_location');
+        const hint = document.getElementById(prefix + '_location_hint');
+        const entry = vendorLookup[String(partnerInput.value || '').trim()];
+
+        if (entry) {
+            hiddenInput.value = entry.vendor1_id;
+            hint.textContent = entry.label;
+            return;
+        }
+
+        hiddenInput.value = '';
+        hint.textContent = partnerInput.value ? 'Choose a valid partner_id from the list.' : 'Select a partner_id to populate vendor1_id.';
+    }
+
+    document.getElementById('start_location_partner_id').addEventListener('input', function() {
+        syncLocationField('start');
+    });
+
+    document.getElementById('end_location_partner_id').addEventListener('input', function() {
+        syncLocationField('end');
+    });
+
+    document.querySelector('form').addEventListener('submit', function() {
+        syncLocationField('start');
+        syncLocationField('end');
+    });
+
     const jobOptionsHtml = `
         <option value="">Select transport SCM job</option>
         <% availableScmJobs.forEach(function(job) { %>

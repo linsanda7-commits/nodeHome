@@ -65,7 +65,17 @@ module.exports = {
     try {
       const statuses = ['OPEN', 'IN_PROGRESS', 'PARTIAL', 'COMPLETED', 'CANCELLED'];
       const productionNo = await productionOrderModel.getNextProductionNo();
-      res.render('productionOrder/productionOrderForm', { statuses, productionNo });
+      const vendorOptionsRaw = await db.query(`
+        SELECT
+          vendor1_id,
+          partner_id,
+          name1,
+          name2
+        FROM vendor1
+        ORDER BY partner_id
+      `);
+      const vendorOptions = (vendorOptionsRaw || []).map(sanitizeRow);
+      res.render('productionOrder/productionOrderForm', { statuses, productionNo, vendorOptions });
     } catch (err) {
       console.error('productionOrderController showCreateForm error:', err);
       res.status(500).send('Error loading production order form');
@@ -397,13 +407,24 @@ module.exports = {
       const statuses = ['OPEN', 'PARTIAL', 'COMPLETED', 'CANCELLED'];
       const today = new Date();
       const jobNo = await getNextScmJobNo(today);
+      const vendorOptionsRaw = await db.query(`
+        SELECT
+          vendor1_id,
+          partner_id,
+          name1,
+          name2
+        FROM vendor1
+        ORDER BY partner_id
+      `);
+      const vendorOptions = (vendorOptionsRaw || []).map(sanitizeRow);
 
       res.render('productionOrder/scmJobForm', {
         jobTypes,
         sourceTypes,
         statuses,
         jobNo,
-        defaultPlannedDate: today.toISOString().slice(0, 10)
+        defaultPlannedDate: today.toISOString().slice(0, 10),
+        vendorOptions
       });
     } catch (err) {
       console.error('productionOrderController showScmJobForm error:', err);
@@ -493,6 +514,9 @@ module.exports = {
 
   displayScmJobs: async (req, res) => {
     try {
+      const startDate = normalizeDateOnlyInput(req.query.start_date) || getRelativeDateString(-30);
+      const endDate = normalizeDateOnlyInput(req.query.end_date) || getRelativeDateString(0);
+
       const jobsRaw = await db.query(`
         SELECT
           scm_job_id,
@@ -501,7 +525,9 @@ module.exports = {
           source_type,
           source_id,
           from_location_id,
+          from_vendor.partner_id AS from_location_partner_id,
           to_location_id,
+          to_vendor.partner_id AS to_location_partner_id,
           planned_date,
           due_date,
           status,
@@ -510,8 +536,14 @@ module.exports = {
           completed_at,
           remark
         FROM scm_job
+        LEFT JOIN vendor1 AS from_vendor
+          ON from_vendor.vendor1_id = scm_job.from_location_id
+        LEFT JOIN vendor1 AS to_vendor
+          ON to_vendor.vendor1_id = scm_job.to_location_id
+        WHERE created_at >= ?
+          AND created_at < DATE_ADD(?, INTERVAL 1 DAY)
         ORDER BY created_at DESC, scm_job_id DESC
-      `);
+      `, [startDate, endDate]);
 
       const jobs = (jobsRaw || []).map(sanitizeRow).map(job => ({
         ...job,
@@ -546,7 +578,14 @@ module.exports = {
         scmJobDetailsByJob[jobId].push(detail);
       });
 
-      res.render('productionOrder/svmJob', { scmJobs: jobs, scmJobDetailsByJob });
+      res.render('productionOrder/scmJob', {
+        scmJobs: jobs,
+        scmJobDetailsByJob,
+        filter: {
+          start_date: startDate,
+          end_date: endDate
+        }
+      });
     } catch (err) {
       console.error('productionOrderController displayScmJobs error:', err);
       res.status(500).send('Error fetching SCM jobs');
@@ -559,6 +598,16 @@ module.exports = {
       const jobStatuses = ['PLANNED', 'LOADED', 'DELIVERED'];
       const today = new Date();
       const planNo = await getNextTransportPlanNo(today);
+      const vendorOptionsRaw = await db.query(`
+        SELECT
+          vendor1_id,
+          partner_id,
+          name1,
+          name2
+        FROM vendor1
+        ORDER BY partner_id
+      `);
+      const vendorOptions = (vendorOptionsRaw || []).map(sanitizeRow);
 
       const scmJobsRaw = await db.query(`
         SELECT
@@ -581,7 +630,8 @@ module.exports = {
         jobStatuses,
         planNo,
         defaultPlanDate: today.toISOString().slice(0, 10),
-        scmJobs
+        scmJobs,
+        vendorOptions
       });
     } catch (err) {
       console.error('productionOrderController showTransportPlanForm error:', err);
@@ -860,4 +910,21 @@ function normalizeDateTimeInput(value) {
 
   const replaced = trimmed.replace('T', ' ');
   return replaced.length === 16 ? `${replaced}:00` : replaced;
+}
+
+function normalizeDateOnlyInput(value) {
+  if (!value) return null;
+  const trimmed = String(value).trim();
+  if (!trimmed) return null;
+
+  const match = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return null;
+
+  return trimmed;
+}
+
+function getRelativeDateString(daysOffset) {
+  const date = new Date();
+  date.setDate(date.getDate() + daysOffset);
+  return date.toISOString().slice(0, 10);
 }

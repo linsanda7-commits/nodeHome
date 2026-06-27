@@ -546,6 +546,17 @@ CREATE TABLE `transport_plan_job` (
   CONSTRAINT `transport_plan_job_ibfk_2` FOREIGN KEY (`scm_job_id`) REFERENCES `scm_job` (`scm_job_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+CREATE TABLE `vendor1` (
+  `vendor1_id` int(11) NOT NULL AUTO_INCREMENT,
+  `partner_id` varchar(45) NOT NULL,
+  `name1` varchar(45) NOT NULL,
+  `name2` varchar(45) NOT NULL,
+  `delivery_type` int(11) DEFAULT 9,
+  PRIMARY KEY (`vendor1_id`,`partner_id`),
+  UNIQUE KEY `NameID_UNIQUE` (`partner_id`)
+) ENGINE=InnoDB AUTO_INCREMENT=661 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+
 CREATE TABLE `xl_copy` (
   `xl_copy_f_id` int(11) NOT NULL AUTO_INCREMENT,
   `excel_file_id` int(11) NOT NULL,

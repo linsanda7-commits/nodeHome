@@ -6,7 +6,9 @@
     <style>
         body { font-family: Arial, sans-serif; background:#f8f9fa; margin:0; padding:20px }
         .nav { margin-bottom:12px }
-        .nav button { padding:8px 12px; margin-right:6px; background:#007bff; color:#fff; border:none; cursor:pointer }
+        .nav button { padding:8px 12px; margin-right:6px; background:#007bff; color:#fff; border:none; border-radius:10px; cursor:pointer }
+        .nav button.secondary { background:#374151; }
+        .nav button.primary { background:#0f766e; }
         table { width:100%; border-collapse:collapse; background:#fff }
         th, td { border:1px solid #ddd; padding:8px; text-align:left }
         th { background:#f1f1f1 }
@@ -23,8 +25,10 @@
 </head>
 <body>
     <div class="nav">
-        <button onclick="location.href='/'">Home</button>
-        <button onclick="location.href='/productionOrders'">Production Orders</button>
+        <button onclick="location.href='/menu'">Home</button>
+        <button class="primary" onclick="location.href='/productionOrders'">Production Orders</button>
+        <button class="secondary" onclick="location.href='/productionOrders/scm'">SCM Jobs</button>
+        <button class="secondary" onclick="location.href='/productionOrders/transport-plan'">Transport Plans</button>
         <button onclick="location.href='/productionOrders/create'">New Production Order</button>
     </div>
 

@@ -73,6 +73,7 @@
     const resolvedStatuses = Array.isArray(statuses) && statuses.length ? statuses : ['OPEN', 'PARTIAL', 'COMPLETED', 'CANCELLED'];
     const jobNoValue = typeof jobNo !== 'undefined' ? jobNo : '';
     const defaultPlanned = typeof defaultPlannedDate !== 'undefined' ? defaultPlannedDate : '';
+    const vendorList = typeof vendorOptions !== 'undefined' && Array.isArray(vendorOptions) ? vendorOptions : [];
 %>
 <div class="shell">
     <div class="nav">
@@ -144,12 +145,16 @@
                 </div>
 
                 <div class="field">
-                    <label for="from_location_id">From Location ID</label>
-                    <input type="number" id="from_location_id" name="from_location_id" min="0">
+                    <label for="from_location_partner_id">From Location Partner ID</label>
+                    <input type="text" id="from_location_partner_id" list="vendorPartnerList" autocomplete="off" placeholder="Search partner_id" data-location-target="from">
+                    <input type="hidden" id="from_location_id" name="from_location_id">
+                    <div class="small" id="from_location_hint">Select a partner_id to populate id.</div>
                 </div>
                 <div class="field">
-                    <label for="to_location_id">To Location ID</label>
-                    <input type="number" id="to_location_id" name="to_location_id" min="0">
+                    <label for="to_location_partner_id">To Location Partner ID</label>
+                    <input type="text" id="to_location_partner_id" list="vendorPartnerList" autocomplete="off" placeholder="Search partner_id" data-location-target="to">
+                    <input type="hidden" id="to_location_id" name="to_location_id">
+                    <div class="small" id="to_location_hint">Select a partner_id to populate id.</div>
                 </div>
                 <div class="field">
                     <label for="completed_at">Completed At</label>
@@ -200,7 +205,51 @@
     </div>
 </div>
 
+<datalist id="vendorPartnerList">
+    <% vendorList.forEach(function(vendor) { %>
+        <option value="<%= vendor.partner_id %>"><%= vendor.vendor1_id %> - <%= vendor.partner_id %></option>
+    <% }); %>
+</datalist>
+
 <script>
+    const vendorLookup = <%- JSON.stringify((vendorList || []).reduce(function(acc, vendor) {
+        acc[String(vendor.partner_id)] = {
+            vendor1_id: vendor.vendor1_id,
+            partner_id: vendor.partner_id,
+            label: (vendor.vendor1_id != null ? String(vendor.vendor1_id) : '') + (vendor.partner_id ? ' - ' + vendor.partner_id : '')
+        };
+        return acc;
+    }, {})) %>;
+
+    function syncLocationField(prefix) {
+        const partnerInput = document.getElementById(prefix + '_location_partner_id');
+        const hiddenInput = document.getElementById(prefix + '_location_id');
+        const hint = document.getElementById(prefix + '_location_hint');
+        const entry = vendorLookup[String(partnerInput.value || '').trim()];
+
+        if (entry) {
+            hiddenInput.value = entry.vendor1_id;
+            hint.textContent = entry.label;
+            return;
+        }
+
+        hiddenInput.value = '';
+        hint.textContent = partnerInput.value ? 'Choose a valid partner_id from the list.' : 'Select a partner_id to populate vendor1_id.';
+    }
+
+    document.getElementById('from_location_partner_id').addEventListener('input', function() {
+        syncLocationField('from');
+    });
+
+    document.getElementById('to_location_partner_id').addEventListener('input', function() {
+        syncLocationField('to');
+    });
+
+    document.querySelector('form').addEventListener('submit', function(event) {
+        syncLocationField('from');
+        syncLocationField('to');
+    });
+
     function renumberRows() {
         const rows = document.querySelectorAll('#detailRows tr');
         rows.forEach(function(row, index) {
