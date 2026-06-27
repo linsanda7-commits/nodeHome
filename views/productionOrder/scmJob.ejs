@@ -189,7 +189,7 @@
                                 <td><span class="badge <%= badgeClass(status) %>"><%= status %></span></td>
                                 <td>
                                     <div><strong><%= progress.toFixed(2) %>%</strong></div>
-                                    <div class="progress-track"><div class="progress-bar" style="width:<%= Math.max(0, Math.min(100, progress)) %>%"></div></div>
+                                    <div class="progress-track"><div class="progress-bar" data-width="<%= Math.max(0, Math.min(100, progress)) %>"></div></div>
                                     <div class="small"><%= jobDetails.length %> detail line<%= jobDetails.length === 1 ? '' : 's' %></div>
                                 </td>
                                 <td><%= toText(job.remark) %></td>
@@ -242,9 +242,12 @@
     </div>
 </div>
 
+<script id="scm-jobs-data" type="application/json"><%- JSON.stringify(jobs || []) %></script>
+<script id="scm-job-details-data" type="application/json"><%- JSON.stringify(detailsLookup || {}) %></script>
+
 <script>
-    const scmJobs = <%- JSON.stringify(jobs || []) %>;
-    const scmJobDetailsByJob = <%- JSON.stringify(detailsLookup || {}) %>;
+    const scmJobs = JSON.parse(document.getElementById('scm-jobs-data').textContent || '[]');
+    const scmJobDetailsByJob = JSON.parse(document.getElementById('scm-job-details-data').textContent || '{}');
 
     function escapeHtml(value) {
         return String(value == null ? '' : value)
@@ -309,6 +312,12 @@
     function closeModal() {
         document.getElementById('detailsModal').style.display = 'none';
     }
+
+    Array.from(document.querySelectorAll('.progress-bar[data-width]')).forEach(function(bar) {
+        const width = Number(bar.getAttribute('data-width') || 0);
+        const bounded = Math.max(0, Math.min(100, width));
+        bar.style.width = bounded + '%';
+    });
 
     window.addEventListener('click', function(event) {
         const modal = document.getElementById('detailsModal');
