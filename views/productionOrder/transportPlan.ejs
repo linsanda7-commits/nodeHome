@@ -98,8 +98,8 @@
 <div class="shell">
     <div class="nav">
         <button onclick="location.href='/menu'">Home</button>
-        <button onclick="location.href='/productionOrders'">Production Orders</button>
         <button class="secondary" onclick="location.href='/productionOrders/scm'">SCM Jobs</button>
+        <button onclick="location.href='/productionOrders'">Production Orders</button>
         <button class="primary" onclick="location.href='/productionOrders/transport-plan'">Transport Plans</button>
         <button onclick="location.href='/productionOrders/transport-plan/form'">New SCM Transport Plan</button>
     </div>
@@ -240,9 +240,12 @@
     </div>
 </div>
 
+<script type="application/json" id="transportPlansPayload"><%- JSON.stringify(transportPlans || []) %></script>
+<script type="application/json" id="planJobsByPlanPayload"><%- JSON.stringify(jobsLookup || {}) %></script>
+
 <script>
-    const plans = <%- JSON.stringify(transportPlans || []) %>;
-    const planJobsByPlan = <%- JSON.stringify(jobsLookup || {}) %>;
+    const plans = JSON.parse(document.getElementById('transportPlansPayload').textContent || '[]');
+    const planJobsByPlan = JSON.parse(document.getElementById('planJobsByPlanPayload').textContent || '{}');
 
     function escapeHtml(value) {
         return String(value == null ? '' : value)

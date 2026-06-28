@@ -87,3 +87,15 @@ CREATE TABLE `transport_plan_job` (
   CONSTRAINT `transport_plan_job_ibfk_1` FOREIGN KEY (`transport_plan_id`) REFERENCES `transport_plan` (`transport_plan_id`),
   CONSTRAINT `transport_plan_job_ibfk_2` FOREIGN KEY (`scm_job_id`) REFERENCES `scm_job` (`scm_job_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE `transport_plan_job_detail` (
+  `transport_plan_job_detail_id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `transport_plan_job_id` bigint(20) NOT NULL,
+  `scm_job_detail_id` bigint(20) NOT NULL,
+  `qty_assigned` decimal(18,4) NOT NULL DEFAULT 0.0000,
+  PRIMARY KEY (`transport_plan_job_detail_id`),
+  UNIQUE KEY `uniq_transport_plan_job_detail` (`transport_plan_job_id`,`scm_job_detail_id`),
+  KEY `idx_tpjd_scm_job_detail_id` (`scm_job_detail_id`),
+  CONSTRAINT `transport_plan_job_detail_ibfk_1` FOREIGN KEY (`transport_plan_job_id`) REFERENCES `transport_plan_job` (`transport_plan_job_id`) ON DELETE CASCADE,
+  CONSTRAINT `transport_plan_job_detail_ibfk_2` FOREIGN KEY (`scm_job_detail_id`) REFERENCES `scm_job_detail` (`scm_job_detail_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;

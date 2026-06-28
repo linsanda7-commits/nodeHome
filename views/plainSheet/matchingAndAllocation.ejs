@@ -15,6 +15,21 @@
         th { background: #f1f1f1; text-align: left; }
         .available { font-weight: bold; }
         input[type='number'] { width: 120px; }
+        .order-selector {
+            width: 24px;
+            height: 24px;
+            appearance: none;
+            border: 2px solid #4b5563;
+            border-radius: 2px;
+            background: #fff;
+            cursor: pointer;
+            vertical-align: middle;
+        }
+        .order-selector:checked {
+            background: #0f766e;
+            border-color: #0f766e;
+            box-shadow: inset 0 0 0 4px #fff;
+        }
     </style>
 </head>
 <body>
@@ -54,9 +69,7 @@
                     <tr>
                         <th>Select</th>
                         <th>Order ID</th>
-                        <th>Order Line ID</th>
                         <th>Order Product ID</th>
-                        <th>Item Code (8-digit)</th>
                         <th>Partner</th>
                         <th>Qty Ordered</th>
                         <th>Due Date</th>
@@ -64,21 +77,19 @@
                 </thead>
                 <tbody>
                     <% if (orders.length === 0) { %>
-                        <tr><td colspan="8">No matching order lines for this item code.</td></tr>
+                        <tr><td colspan="6">No matching order lines for this item code.</td></tr>
                     <% } %>
                     <% orders.forEach((o, index) => { %>
+                        <% const dueDateOnly = o.due_date ? (o.due_date instanceof Date ? o.due_date.toISOString().slice(0, 10) : String(o.due_date).slice(0, 10)) : ''; %>
                         <tr>
                             <td>
-                                <input type="radio" name="customerOrderId" value="<%= o.customer_order_id %>" <%= index === 0 ? 'checked' : '' %>>
-                                <input type="hidden" name="customerOrderLineId" value="<%= o.customer_order_line_id %>">
+                                <input type="radio" class="order-selector" name="customerOrderId" value="<%= o.customer_order_id %>" <%= index === 0 ? 'checked' : '' %>>
                             </td>
                             <td><%= o.customer_order_id %></td>
-                            <td><%= o.customer_order_line_id %></td>
                             <td><%= o.source_product_id || '' %></td>
-                            <td><%= o.item_code %></td>
                             <td><%= o.partner_name || o.partner_id || '' %></td>
                             <td><%= o.qty_ordered %></td>
-                            <td><%= o.due_date %></td>
+                            <td><%= dueDateOnly %></td>
                         </tr>
                     <% }) %>
                 </tbody>

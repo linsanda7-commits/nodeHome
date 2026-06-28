@@ -137,6 +137,39 @@ async function getTransportPlanJobs(transportPlanId) {
   return (rows || []).map(sanitizeRow);
 }
 
+async function getTransportPlanJobDetailAssignments(transportPlanId) {
+  try {
+    const rows = await db.query(
+      `
+        SELECT
+          tpjd.transport_plan_job_id,
+          tpjd.scm_job_detail_id,
+          tpjd.qty_assigned
+        FROM transport_plan_job_detail AS tpjd
+        INNER JOIN transport_plan_job AS tpj
+          ON tpj.transport_plan_job_id = tpjd.transport_plan_job_id
+        WHERE tpj.transport_plan_id = ?
+        ORDER BY tpjd.transport_plan_job_id, tpjd.scm_job_detail_id
+      `,
+      [transportPlanId]
+    );
+
+    const lookup = {};
+    (rows || []).map(sanitizeRow).forEach(row => {
+      const jobKey = String(row.transport_plan_job_id);
+      if (!lookup[jobKey]) lookup[jobKey] = {};
+      lookup[jobKey][String(row.scm_job_detail_id)] = Number(row.qty_assigned || 0);
+    });
+
+    return lookup;
+  } catch (err) {
+    if (err && (err.code === 'ER_NO_SUCH_TABLE' || err.errno === 1146)) {
+      return {};
+    }
+    throw err;
+  }
+}
+
 async function getTransportPlanJobOptions(linkedJobs = []) {
   const activeJobsRaw = await db.query(`
     SELECT
@@ -147,14 +180,139 @@ async function getTransportPlanJobOptions(linkedJobs = []) {
       source_id,
       status
     FROM scm_job
-    WHERE job_type IN ('PURCHASE_TRANSPORT', 'FACTORY_TRANSPORT', 'RETURN_TRANSPORT', 'DELIVERY')
-      AND status IN ('OPEN', 'PARTIAL')
+    WHERE job_type IN ('PURCHASE_TRANSPORT', 'FACTORY_TRANSPORT', 'RETURN_TRANSPORT', 'DELIVERY', 'PRODUCTION')
+      AND (
+        status IN ('OPEN', 'PARTIAL')
+        OR (job_type = 'PRODUCTION' AND status = 'COMPLETED')
+      )
     ORDER BY scm_job_id DESC
     LIMIT 500
   `);
 
   const activeJobs = (activeJobsRaw || []).map(sanitizeRow);
   return mergeTransportPlanJobs(activeJobs, linkedJobs);
+}
+
+async function getTransportPlanJobDetailLookup(jobOptions = [], excludedTransportPlanId = null) {
+  const jobIds = (jobOptions || []).map(job => Number(job.scm_job_id)).filter(Number.isFinite);
+  if (!jobIds.length) return {};
+
+  const placeholders = jobIds.map(() => '?').join(',');
+  const detailsRaw = await db.query(
+    `
+      SELECT
+        scm_job_detail_id,
+        scm_job_id,
+        product_id,
+        qty_required,
+        qty_completed
+      FROM scm_job_detail
+      WHERE scm_job_id IN (${placeholders})
+      ORDER BY scm_job_id, scm_job_detail_id
+    `,
+    jobIds
+  );
+
+  const assignedByJob = new Map();
+  const assignedByDetail = new Map();
+
+  const assignedParams = [...jobIds];
+  let assignedJobSql = `
+    SELECT
+      tpj.scm_job_id,
+      SUM(COALESCE(tpj.qty_assigned, 0)) AS qty_assigned_total
+    FROM transport_plan_job AS tpj
+    INNER JOIN transport_plan AS tp
+      ON tp.transport_plan_id = tpj.transport_plan_id
+    WHERE tpj.scm_job_id IN (${placeholders})
+      AND COALESCE(tp.status, 'PLANNED') <> 'CANCELLED'
+  `;
+
+  if (excludedTransportPlanId) {
+    assignedJobSql += ' AND tpj.transport_plan_id <> ?';
+    assignedParams.push(Number(excludedTransportPlanId));
+  }
+
+  assignedJobSql += ' GROUP BY tpj.scm_job_id';
+  const assignedJobRaw = await db.query(assignedJobSql, assignedParams);
+  (assignedJobRaw || []).map(sanitizeRow).forEach(row => {
+    assignedByJob.set(String(row.scm_job_id), Number(row.qty_assigned_total || 0));
+  });
+
+  try {
+    const detailParams = [...jobIds];
+    let assignedDetailSql = `
+      SELECT
+        tpjd.scm_job_detail_id,
+        SUM(COALESCE(tpjd.qty_assigned, 0)) AS qty_assigned_total
+      FROM transport_plan_job_detail AS tpjd
+      INNER JOIN transport_plan_job AS tpj
+        ON tpj.transport_plan_job_id = tpjd.transport_plan_job_id
+      INNER JOIN transport_plan AS tp
+        ON tp.transport_plan_id = tpj.transport_plan_id
+      WHERE tpj.scm_job_id IN (${placeholders})
+        AND COALESCE(tp.status, 'PLANNED') <> 'CANCELLED'
+    `;
+
+    if (excludedTransportPlanId) {
+      assignedDetailSql += ' AND tpj.transport_plan_id <> ?';
+      detailParams.push(Number(excludedTransportPlanId));
+    }
+
+    assignedDetailSql += ' GROUP BY tpjd.scm_job_detail_id';
+    const assignedDetailRaw = await db.query(assignedDetailSql, detailParams);
+    (assignedDetailRaw || []).map(sanitizeRow).forEach(row => {
+      assignedByDetail.set(String(row.scm_job_detail_id), Number(row.qty_assigned_total || 0));
+    });
+  } catch (err) {
+    if (!(err && (err.code === 'ER_NO_SUCH_TABLE' || err.errno === 1146))) {
+      throw err;
+    }
+  }
+
+  const lookup = {};
+  (detailsRaw || []).map(sanitizeRow).forEach(detail => {
+    const jobKey = String(detail.scm_job_id);
+    if (!lookup[jobKey]) {
+      lookup[jobKey] = {
+        details: [],
+        totals: {
+          qty_required: 0,
+          qty_completed: 0,
+          qty_assigned: 0,
+          qty_remaining: 0
+        }
+      };
+    }
+
+    const qtyRequired = Number(detail.qty_required || 0);
+    const qtyCompleted = Number(detail.qty_completed || 0);
+    const qtyAssigned = Number(assignedByDetail.get(String(detail.scm_job_detail_id)) || 0);
+
+    lookup[jobKey].details.push({
+      scm_job_detail_id: detail.scm_job_detail_id,
+      product_id: detail.product_id,
+      qty_required: qtyRequired,
+      qty_completed: qtyCompleted,
+      qty_assigned: qtyAssigned,
+      qty_remaining: Math.max(qtyRequired - qtyAssigned, 0)
+    });
+
+    lookup[jobKey].totals.qty_required += qtyRequired;
+    lookup[jobKey].totals.qty_completed += qtyCompleted;
+    lookup[jobKey].totals.qty_assigned += qtyAssigned;
+  });
+
+  Object.entries(lookup).forEach(([jobKey, entry]) => {
+    const fallbackAssigned = Number(assignedByJob.get(jobKey) || 0);
+    entry.totals.qty_assigned = Math.max(entry.totals.qty_assigned, fallbackAssigned);
+    entry.totals.qty_remaining = Math.max(
+      entry.totals.qty_required - entry.totals.qty_assigned,
+      0
+    );
+  });
+
+  return lookup;
 }
 
 async function persistTransportPlan(reqBody, transportPlanId = null) {
@@ -173,14 +331,24 @@ async function persistTransportPlan(reqBody, transportPlanId = null) {
     scm_job_id,
     sequence_no,
     qty_assigned,
-    job_status
+    job_status,
+    detail_assignments_json
   } = reqBody;
 
   const normalizedPlanNo = plan_no || await getNextTransportPlanNo();
-  const jobs = normalizeTransportPlanJobs(scm_job_id, sequence_no, qty_assigned, job_status);
+  const jobs = normalizeTransportPlanJobs(scm_job_id, sequence_no, qty_assigned, job_status, detail_assignments_json);
 
   const conn = await db.getConnection();
   try {
+    try {
+      await conn.query('SELECT 1 FROM transport_plan_job_detail LIMIT 1');
+    } catch (err) {
+      if (err && (err.code === 'ER_NO_SUCH_TABLE' || err.errno === 1146)) {
+        throw new Error('transport_plan_job_detail table is required. Apply the SCM schema update before saving transport plans.');
+      }
+      throw err;
+    }
+
     await conn.beginTransaction();
 
     let savedTransportPlanId = transportPlanId;
@@ -240,15 +408,44 @@ async function persistTransportPlan(reqBody, transportPlanId = null) {
       VALUES (?, ?, ?, ?, ?)
     `;
 
+    const insertJobDetailSql = `
+      INSERT INTO transport_plan_job_detail
+        (transport_plan_job_id, scm_job_detail_id, qty_assigned)
+      VALUES (?, ?, ?)
+    `;
+
     for (const line of jobs) {
       if (!line.scm_job_id) continue;
-      await conn.query(insertJobSql, [
+      const totalAssignedFromDetails = (line.detail_assignments || []).reduce(
+        (sum, detail) => sum + Number(detail.qty_assigned || 0),
+        0
+      );
+      const lineQtyAssigned = (line.detail_assignments || []).length
+        ? totalAssignedFromDetails
+        : line.qty_assigned;
+
+      const insertResult = await conn.query(insertJobSql, [
         savedTransportPlanId,
         Number(line.scm_job_id),
         line.sequence_no,
-        line.qty_assigned,
+        lineQtyAssigned,
         line.status
       ]);
+
+      const transportPlanJobId = insertResult && insertResult.insertId ? Number(insertResult.insertId) : null;
+      if (!transportPlanJobId) continue;
+
+      for (const detail of line.detail_assignments || []) {
+        if (!detail.scm_job_detail_id) continue;
+        const detailQtyAssigned = Number(detail.qty_assigned || 0);
+        if (!Number.isFinite(detailQtyAssigned) || detailQtyAssigned <= 0) continue;
+
+        await conn.query(insertJobDetailSql, [
+          transportPlanJobId,
+          Number(detail.scm_job_detail_id),
+          detailQtyAssigned
+        ]);
+      }
     }
 
     await conn.commit();
@@ -859,6 +1056,7 @@ module.exports = {
       `);
       const vendorOptions = (vendorOptionsRaw || []).map(sanitizeRow);
       const scmJobs = await getTransportPlanJobOptions();
+      const scmJobDetailsByJob = await getTransportPlanJobDetailLookup(scmJobs);
 
       res.render('productionOrder/transportPlanForm', {
         statuses,
@@ -866,6 +1064,7 @@ module.exports = {
         planNo,
         defaultPlanDate: formatDateInput(today),
         scmJobs,
+        scmJobDetailsByJob,
         vendorOptions,
         formAction: '/productionOrders/transport-plan/form',
         submitLabel: 'Save Transport Plan',
@@ -896,7 +1095,14 @@ module.exports = {
       }
 
       const planJobs = await getTransportPlanJobs(transportPlanId);
-      const scmJobs = await getTransportPlanJobOptions(planJobs);
+      const detailAssignmentsByJobId = await getTransportPlanJobDetailAssignments(transportPlanId);
+      const enrichedPlanJobs = planJobs.map(job => ({
+        ...job,
+        detail_assignments: detailAssignmentsByJobId[String(job.transport_plan_job_id)] || {}
+      }));
+
+      const scmJobs = await getTransportPlanJobOptions(enrichedPlanJobs);
+      const scmJobDetailsByJob = await getTransportPlanJobDetailLookup(scmJobs, transportPlanId);
       const vendorOptionsRaw = await db.query(`
         SELECT
           vendor1_id,
@@ -916,6 +1122,7 @@ module.exports = {
         planNo: editingPlan.plan_no || '',
         defaultPlanDate: editingPlan.plan_date || '',
         scmJobs,
+        scmJobDetailsByJob,
         vendorOptions,
         formAction: `/productionOrders/transport-plan/${transportPlanId}/edit`,
         submitLabel: 'Update Transport Plan',
@@ -924,7 +1131,7 @@ module.exports = {
         description: 'Update the plan header, timing, route, and assigned jobs.',
         formMode: 'edit',
         editingPlan,
-        planJobs,
+        planJobs: enrichedPlanJobs,
         selectedStartLocationPartnerId: startVendor ? startVendor.partner_id : '',
         selectedEndLocationPartnerId: endVendor ? endVendor.partner_id : ''
       });
@@ -1122,24 +1329,45 @@ async function getNextTransportPlanNo(date = new Date()) {
   return `${prefix}${String(count + 1).padStart(3, '0')}`;
 }
 
-function normalizeTransportPlanJobs(scmJobId, sequenceNo, qtyAssigned, jobStatus) {
+function normalizeTransportPlanJobs(scmJobId, sequenceNo, qtyAssigned, jobStatus, detailAssignmentsJson) {
   if (!scmJobId) return [];
 
   const jobIds = Array.isArray(scmJobId) ? scmJobId : [scmJobId];
   const sequences = Array.isArray(sequenceNo) ? sequenceNo : [sequenceNo];
   const qtys = Array.isArray(qtyAssigned) ? qtyAssigned : [qtyAssigned];
   const statuses = Array.isArray(jobStatus) ? jobStatus : [jobStatus];
+  const detailAssignments = Array.isArray(detailAssignmentsJson) ? detailAssignmentsJson : [detailAssignmentsJson];
 
   const lines = [];
   for (let index = 0; index < jobIds.length; index++) {
     const currentJobId = jobIds[index];
     if (!currentJobId) continue;
 
+    let parsedAssignments = {};
+    try {
+      const rawValue = detailAssignments[index];
+      if (typeof rawValue === 'string' && rawValue.trim()) {
+        parsedAssignments = JSON.parse(rawValue);
+      } else if (rawValue && typeof rawValue === 'object') {
+        parsedAssignments = rawValue;
+      }
+    } catch (err) {
+      parsedAssignments = {};
+    }
+
+    const normalizedDetailAssignments = Object.entries(parsedAssignments || {})
+      .map(([detailId, detailQty]) => ({
+        scm_job_detail_id: Number(detailId),
+        qty_assigned: detailQty !== undefined && detailQty !== '' ? Number(detailQty) : 0
+      }))
+      .filter(detail => Number.isFinite(detail.scm_job_detail_id) && detail.scm_job_detail_id > 0 && Number.isFinite(detail.qty_assigned) && detail.qty_assigned > 0);
+
     lines.push({
       scm_job_id: currentJobId,
       sequence_no: sequences[index] !== undefined && sequences[index] !== '' ? Number(sequences[index]) : null,
       qty_assigned: qtys[index] !== undefined && qtys[index] !== '' ? Number(qtys[index]) : null,
-      status: statuses[index] || 'PLANNED'
+      status: statuses[index] || 'PLANNED',
+      detail_assignments: normalizedDetailAssignments
     });
   }
 

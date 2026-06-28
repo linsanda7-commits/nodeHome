@@ -63,12 +63,17 @@
         th, td { border-bottom: 1px solid var(--line); padding: 10px; text-align: left; vertical-align: top; }
         th { background: #f9fafb; color: #374151; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; }
         .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+        .detail-editor { margin-top: 8px; border: 1px dashed #d1d5db; border-radius: 10px; padding: 8px; background: #fcfdff; }
+        .detail-line { display: grid; grid-template-columns: minmax(260px, 1fr) 140px; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid #eef2f7; }
+        .detail-line:last-child { border-bottom: 0; }
+        .detail-meta { font-size: 12px; color: #4b5563; }
 
         @media (max-width: 1100px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
         @media (max-width: 700px) {
             body { padding: 14px; }
             .hero { flex-direction: column; align-items: flex-start; }
             .grid { grid-template-columns: 1fr; }
+            .detail-line { grid-template-columns: 1fr; }
         }
     </style>
 </head>
@@ -80,6 +85,7 @@
     const selectedPlanDate = typeof defaultPlanDate !== 'undefined' ? defaultPlanDate : '';
     const availableScmJobs = Array.isArray(scmJobs) ? scmJobs : [];
     const vendorList = typeof vendorOptions !== 'undefined' && Array.isArray(vendorOptions) ? vendorOptions : [];
+    const scmJobDetailsLookup = typeof scmJobDetailsByJob !== 'undefined' && scmJobDetailsByJob ? scmJobDetailsByJob : {};
     const currentPlan = typeof editingPlan !== 'undefined' && editingPlan ? editingPlan : {};
     const initialJobRows = Array.isArray(planJobs) && planJobs.length ? planJobs : [{}];
     const startLocationPartnerIdValue = typeof selectedStartLocationPartnerId !== 'undefined' ? selectedStartLocationPartnerId : '';
@@ -90,7 +96,7 @@
     const transportPlanDescription = typeof description !== 'undefined' && description ? description : 'Use transport_plan to sequence transport work against active SCM transport jobs.';
     const transportPlanPanelDescription = typeof formMode !== 'undefined' && formMode === 'edit'
         ? 'Edit the existing header and reassign the transport jobs for this plan.'
-        : 'Create a transport header then assign one or more open SCM transport jobs to the route.';
+        : 'Create a transport header then assign one or more open SCM transport jobs or completed/open production SCM jobs to the route.';
 %>
 
 <div class="shell">
@@ -173,7 +179,7 @@
             <div class="section-title">
                 <div>
                     <h3>SCM Assignments</h3>
-                    <div class="small">Assign active transport jobs to this plan and define sequence, quantity, and assignment status.</div>
+                    <div class="small">Assign per item line for each selected SCM job; total assigned qty is auto-summed from the item lines.</div>
                 </div>
                 <button type="button" class="secondary" onclick="addJobRow()">Add Assignment</button>
             </div>
@@ -183,9 +189,10 @@
                     <thead>
                         <tr>
                             <th style="width: 40px;">#</th>
-                            <th>Transport SCM Job</th>
+                            <th>Transport / Production SCM Job</th>
                             <th>Sequence No</th>
-                            <th>Qty Assigned</th>
+                            <th>Item Line Assignment</th>
+                            <th>Qty Assigned (Sum)</th>
                             <th>Status</th>
                             <th style="width: 120px;">Action</th>
                         </tr>
@@ -195,15 +202,20 @@
                             <tr>
                                 <td><%= index + 1 %></td>
                                 <td>
-                                    <select name="scm_job_id" required>
-                                        <option value="">Select transport SCM job</option>
+                                    <select name="scm_job_id" required onchange="handleScmJobChange(this)">
+                                        <option value="">Select transport/production SCM job</option>
                                         <% availableScmJobs.forEach(function(option) { %>
                                             <option value="<%= option.scm_job_id %>" <%= String(job.scm_job_id || '') === String(option.scm_job_id) ? 'selected' : '' %>><%= option.job_no || ('#' + option.scm_job_id) %> - <%= (option.source_type || option.job_type || '').replace(/_/g, ' ') %> (<%= option.status || '' %>)</option>
                                         <% }); %>
                                     </select>
+                                    <div class="small" data-job-detail-summary></div>
                                 </td>
                                 <td><input type="number" name="sequence_no" min="1" value="<%= job.sequence_no || (index + 1) %>" required></td>
-                                <td><input type="number" name="qty_assigned" min="0" step="0.0001" value="<%= job.qty_assigned != null ? job.qty_assigned : 0 %>"></td>
+                                <td>
+                                    <input type="hidden" name="detail_assignments_json" data-detail-json value="<%= JSON.stringify(job.detail_assignments || {}) %>">
+                                    <div class="detail-editor" data-job-detail-editor></div>
+                                </td>
+                                <td><input type="number" name="qty_assigned" min="0" step="0.0001" value="<%= job.qty_assigned != null ? job.qty_assigned : 0 %>" readonly></td>
                                 <td>
                                     <select name="job_status" required>
                                         <% assignmentStatuses.forEach(function(status) { %>
@@ -231,6 +243,8 @@
         <option value="<%= vendor.partner_id %>" data-vendor1-id="<%= vendor.vendor1_id %>"><%= vendor.vendor1_id %> - <%= vendor.partner_id %></option>
     <% }); %>
 </datalist>
+
+<script type="application/json" id="scmJobDetailsPayload"><%- JSON.stringify(scmJobDetailsLookup || {}) %></script>
 
 <script>
     const vendorLookup = {};
@@ -278,8 +292,148 @@
     syncLocationField('start');
     syncLocationField('end');
 
+    const scmJobDetailsLookup = JSON.parse(document.getElementById('scmJobDetailsPayload').textContent || '{}');
+
+    function toNumber(value) {
+        const parsed = Number(value);
+        return Number.isFinite(parsed) ? parsed : 0;
+    }
+
+    function formatQty(value) {
+        const normalized = toNumber(value);
+        return normalized.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 4 });
+    }
+
+    function escapeHtml(value) {
+        return String(value == null ? '' : value)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/\"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function readRowAssignments(row) {
+        const hidden = row.querySelector('input[name="detail_assignments_json"]');
+        if (!hidden || !hidden.value) return {};
+
+        try {
+            const parsed = JSON.parse(hidden.value);
+            if (!parsed || typeof parsed !== 'object') return {};
+            return parsed;
+        } catch (err) {
+            return {};
+        }
+    }
+
+    function buildScmJobSummary(jobId, rowAssignedQty) {
+        if (!jobId) {
+            return 'Select an SCM job to view item lines and remaining quantity.';
+        }
+
+        const entry = scmJobDetailsLookup[String(jobId)];
+        if (!entry) {
+            return 'No SCM detail lines found for this job.';
+        }
+
+        const details = Array.isArray(entry.details) ? entry.details : [];
+        const totals = entry.totals || {};
+        const summaryParts = [
+            'Lines: ' + details.length,
+            'Required: ' + formatQty(totals.qty_required),
+            'Assigned (other plans): ' + formatQty(totals.qty_assigned),
+            'Remaining: ' + formatQty(totals.qty_remaining),
+            'Assigned (this row): ' + formatQty(rowAssignedQty)
+        ];
+
+        return summaryParts.join(' | ');
+    }
+
+    function syncRowAssignmentPayload(row) {
+        const hidden = row.querySelector('input[name="detail_assignments_json"]');
+        const qtyInput = row.querySelector('input[name="qty_assigned"]');
+        const summary = row.querySelector('[data-job-detail-summary]');
+        const select = row.querySelector('select[name="scm_job_id"]');
+        if (!hidden || !qtyInput) return;
+
+        const payload = {};
+        let total = 0;
+        row.querySelectorAll('[data-detail-qty-input]').forEach(function(input) {
+            const detailId = String(input.getAttribute('data-detail-id') || '').trim();
+            const qty = toNumber(input.value);
+            if (!detailId || qty <= 0) return;
+            payload[detailId] = qty;
+            total += qty;
+        });
+
+        hidden.value = JSON.stringify(payload);
+        qtyInput.value = String(total);
+
+        if (summary && select) {
+            summary.textContent = buildScmJobSummary(String(select.value || '').trim(), total);
+        }
+    }
+
+    function renderDetailEditor(row, jobId, preserveAssignments) {
+        const editor = row.querySelector('[data-job-detail-editor]');
+        const hidden = row.querySelector('input[name="detail_assignments_json"]');
+        if (!editor || !hidden) return;
+
+        const entry = scmJobDetailsLookup[String(jobId)];
+        if (!jobId || !entry || !Array.isArray(entry.details) || !entry.details.length) {
+            editor.innerHTML = '<div class="small">No SCM detail lines available for assignment.</div>';
+            hidden.value = '{}';
+            syncRowAssignmentPayload(row);
+            return;
+        }
+
+        const existingAssignments = preserveAssignments ? readRowAssignments(row) : {};
+        const linesHtml = entry.details.map(function(detail) {
+            const detailId = String(detail.scm_job_detail_id || '');
+            const assignedQty = toNumber(existingAssignments[detailId]);
+            const remainingQty = Math.max(toNumber(detail.qty_remaining), 0);
+            const inputValue = assignedQty > 0 ? assignedQty : 0;
+            const displayRemaining = Math.max(remainingQty, assignedQty);
+
+            return `
+                <div class="detail-line">
+                    <div class="detail-meta">
+                        <strong>${escapeHtml(detail.product_id || '-')}</strong><br>
+                        Required: ${formatQty(detail.qty_required)} | Completed: ${formatQty(detail.qty_completed)} | Remaining: ${formatQty(displayRemaining)}
+                    </div>
+                    <div>
+                        <input type="number" min="0" step="0.0001" value="${inputValue}" data-detail-qty-input data-detail-id="${escapeHtml(detailId)}">
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        editor.innerHTML = linesHtml;
+        editor.querySelectorAll('[data-detail-qty-input]').forEach(function(input) {
+            input.addEventListener('input', function() {
+                syncRowAssignmentPayload(row);
+            });
+        });
+
+        syncRowAssignmentPayload(row);
+    }
+
+    function updateScmJobRow(row, preserveAssignments) {
+        if (!row) return;
+        const select = row.querySelector('select[name="scm_job_id"]');
+        if (!select) return;
+
+        const jobId = String(select.value || '').trim();
+        renderDetailEditor(row, jobId, preserveAssignments);
+    }
+
+    function handleScmJobChange(selectElement) {
+        const row = selectElement ? selectElement.closest('tr') : null;
+        updateScmJobRow(row, false);
+    }
+
     const jobOptionsHtml = `
-        <option value="">Select transport SCM job</option>
+        <option value="">Select transport/production SCM job</option>
         <% availableScmJobs.forEach(function(job) { %>
             <option value="<%= job.scm_job_id %>"><%= job.job_no || ('#' + job.scm_job_id) %> - <%= (job.source_type || job.job_type || '').replace(/_/g, ' ') %> (<%= job.status || '' %>)</option>
         <% }); %>
@@ -307,13 +461,15 @@
         const row = document.createElement('tr');
         row.innerHTML = `
             <td>${rowIndex}</td>
-            <td><select name="scm_job_id" required>${jobOptionsHtml}</select></td>
+            <td><select name="scm_job_id" required onchange="handleScmJobChange(this)">${jobOptionsHtml}</select><div class="small" data-job-detail-summary>Select an SCM job to view item lines and remaining quantity.</div></td>
             <td><input type="number" name="sequence_no" min="1" value="${rowIndex}" required></td>
-            <td><input type="number" name="qty_assigned" min="0" step="0.0001" value="0"></td>
+            <td><input type="hidden" name="detail_assignments_json" data-detail-json value="{}"><div class="detail-editor" data-job-detail-editor></div></td>
+            <td><input type="number" name="qty_assigned" min="0" step="0.0001" value="0" readonly></td>
             <td><select name="job_status" required>${jobStatusOptionsHtml}</select></td>
             <td><button type="button" class="danger" onclick="removeJobRow(this)">Remove</button></td>
         `;
         tbody.appendChild(row);
+        updateScmJobRow(row, true);
         renumberJobRows();
     }
 
@@ -325,6 +481,10 @@
             renumberJobRows();
         }
     }
+
+    document.querySelectorAll('#jobRows tr').forEach(function(row) {
+        updateScmJobRow(row, true);
+    });
 </script>
 </body>
 </html>
