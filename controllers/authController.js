@@ -23,9 +23,7 @@ async function authenticate(req, res) {
 
 function serveMenu(req, res) {
     if (req.session.loggedIn) {
-        // Use res.render instead of res.sendFile
-        // 'menu' refers to menu.ejs in your configured 'views' directory
-        res.render('menu', { username: req.session.username });
+        res.render('menu_new', { username: req.session.username });
     } else {
         res.redirect('/login');
     }
