@@ -22,6 +22,12 @@ One SCM Job may have many detail lines.
 
 One Production Order may generate many Transport Jobs.
 
+Purchase transport with source type coil_purchase records physical coil receipt in operational movement tables.
+
+- HQDB records: coil_move (header), coil_move_detail (detail).
+- FactoryDB records: coil_move_f (header), coil_move_detail_f (detail).
+- Cross-site consistency between HQDB and FactoryDB is reconciled during end-of-day sync (not real-time).
+
 ## Product Invoice Item Code Format (product_invoice_f)
 
 Each item in product_invoice_f uses an 8-digit naming system.

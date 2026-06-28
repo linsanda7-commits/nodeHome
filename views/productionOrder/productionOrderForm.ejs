@@ -24,6 +24,7 @@
 <body>
     <%
         const vendorList = typeof vendorOptions !== 'undefined' && Array.isArray(vendorOptions) ? vendorOptions : [];
+        const initialProductList = typeof productIdOptions !== 'undefined' && Array.isArray(productIdOptions) ? productIdOptions : [];
     %>
     <div class="nav">
         <button onclick="location.href='/productionOrders'">Back to Orders</button>
@@ -85,6 +86,7 @@
         </div>
 
         <h2>Details</h2>
+        <p class="small">Product ID auto-complete searches from product_invoice_f. Type at least 2 characters.</p>
         <table>
             <thead>
                 <tr>
@@ -96,7 +98,7 @@
             </thead>
             <tbody id="detailRows">
                 <tr>
-                    <td><input type="text" name="product_id" required></td>
+                    <td><input type="text" name="product_id" class="product-id-input" list="productIdList" autocomplete="off" required></td>
                     <td><input type="number" step="0.0001" name="qty_ordered" required></td>
                     <td><input type="number" step="0.0001" name="qty_completed"></td>
                     <td><button type="button" class="secondary" onclick="removeRow(this)">Remove</button></td>
@@ -112,6 +114,11 @@
     <datalist id="vendorPartnerList">
         <% vendorList.forEach(function(vendor) { %>
             <option value="<%= vendor.partner_id %>" data-vendor1-id="<%= vendor.vendor1_id %>"><%= vendor.vendor1_id %> - <%= vendor.partner_id %></option>
+        <% }); %>
+    </datalist>
+    <datalist id="productIdList">
+        <% initialProductList.forEach(function(productId) { %>
+            <option value="<%= productId %>"></option>
         <% }); %>
     </datalist>
 
@@ -151,16 +158,92 @@
             syncFactoryField();
         });
 
+        const productIdList = document.getElementById('productIdList');
+        let productSearchTimer = null;
+        let latestProductQuery = '';
+
+        function renderProductOptions(productIds) {
+            if (!productIdList) return;
+            const unique = Array.from(new Set((productIds || []).map(function(value) {
+                return String(value || '').trim();
+            }).filter(Boolean)));
+
+            productIdList.innerHTML = unique.map(function(productId) {
+                return '<option value="' + productId.replace(/"/g, '&quot;') + '"></option>';
+            }).join('');
+        }
+
+        async function fetchProductSuggestions(query) {
+            const response = await fetch('/productionOrders/products/search?q=' + encodeURIComponent(query) + '&limit=50', {
+                headers: { 'Accept': 'application/json' }
+            });
+            if (!response.ok) return [];
+
+            const payload = await response.json();
+            return payload && Array.isArray(payload.products) ? payload.products : [];
+        }
+
+        function queueProductSearch(query) {
+            const normalized = String(query || '').trim();
+            latestProductQuery = normalized;
+
+            if (productSearchTimer) {
+                clearTimeout(productSearchTimer);
+                productSearchTimer = null;
+            }
+
+            if (normalized.length < 2) {
+                renderProductOptions([]);
+                return;
+            }
+
+            productSearchTimer = setTimeout(async function() {
+                try {
+                    const requestQuery = latestProductQuery;
+                    const products = await fetchProductSuggestions(requestQuery);
+                    if (requestQuery === latestProductQuery) {
+                        renderProductOptions(products);
+                    }
+                } catch (err) {
+                    renderProductOptions([]);
+                }
+            }, 180);
+        }
+
+        function bindProductInput(input) {
+            if (!input || input.dataset.productBound === '1') return;
+            input.dataset.productBound = '1';
+
+            input.addEventListener('input', function(event) {
+                queueProductSearch(event.target.value);
+            });
+
+            input.addEventListener('focus', function(event) {
+                const value = String(event.target.value || '').trim();
+                if (value.length >= 2) queueProductSearch(value);
+            });
+        }
+
+        function bindAllProductInputs() {
+            document.querySelectorAll('input[name="product_id"]').forEach(function(input) {
+                bindProductInput(input);
+            });
+        }
+
+        bindAllProductInputs();
+
         function addDetailRow() {
             const tbody = document.getElementById('detailRows');
             const tr = document.createElement('tr');
             tr.innerHTML = `
-                <td><input type="text" name="product_id" required></td>
+                <td><input type="text" name="product_id" class="product-id-input" list="productIdList" autocomplete="off" required></td>
                 <td><input type="number" step="0.0001" name="qty_ordered" required></td>
                 <td><input type="number" step="0.0001" name="qty_completed"></td>
                 <td><button type="button" class="secondary" onclick="removeRow(this)">Remove</button></td>
             `;
             tbody.appendChild(tr);
+            const productInput = tr.querySelector('input[name="product_id"]');
+            bindProductInput(productInput);
         }
 
         function removeRow(button) {

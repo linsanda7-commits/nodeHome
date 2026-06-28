@@ -59,9 +59,18 @@
         .section-title h3 { margin: 0; font-size: 18px; }
 
         .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
-        table { width: 100%; border-collapse: collapse; min-width: 920px; }
+        table { width: 100%; border-collapse: collapse; min-width: 1040px; table-layout: fixed; }
         th, td { border-bottom: 1px solid var(--line); padding: 10px; text-align: left; vertical-align: top; }
         th { background: #f9fafb; color: #374151; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; }
+        .col-index { width: 40px; }
+        .col-job { width: 28%; }
+        .col-sequence { width: 120px; }
+        .col-detail { width: 34%; }
+        .col-qty { width: 150px; }
+        .col-status { width: 170px; }
+        .col-action { width: 120px; }
+        td.col-sequence input[name="sequence_no"],
+        td.col-status select[name="job_status"] { width: 100%; min-width: 0; }
         .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
         .detail-editor { margin-top: 8px; border: 1px dashed #d1d5db; border-radius: 10px; padding: 8px; background: #fcfdff; }
         .detail-line { display: grid; grid-template-columns: minmax(260px, 1fr) 140px; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid #eef2f7; }
@@ -188,20 +197,20 @@
                 <table>
                     <thead>
                         <tr>
-                            <th style="width: 40px;">#</th>
-                            <th>Transport / Production SCM Job</th>
-                            <th>Sequence No</th>
-                            <th>Item Line Assignment</th>
-                            <th>Qty Assigned (Sum)</th>
-                            <th>Status</th>
-                            <th style="width: 120px;">Action</th>
+                            <th class="col-index">#</th>
+                            <th class="col-job">Transport / Production SCM Job</th>
+                            <th class="col-sequence">Sequence No</th>
+                            <th class="col-detail">Item Line Assignment</th>
+                            <th class="col-qty">Qty Assigned (Sum)</th>
+                            <th class="col-status">Status</th>
+                            <th class="col-action">Action</th>
                         </tr>
                     </thead>
                     <tbody id="jobRows">
                         <% initialJobRows.forEach(function(job, index) { %>
                             <tr>
-                                <td><%= index + 1 %></td>
-                                <td>
+                                <td class="col-index"><%= index + 1 %></td>
+                                <td class="col-job">
                                     <select name="scm_job_id" required onchange="handleScmJobChange(this)">
                                         <option value="">Select transport/production SCM job</option>
                                         <% availableScmJobs.forEach(function(option) { %>
@@ -210,20 +219,20 @@
                                     </select>
                                     <div class="small" data-job-detail-summary></div>
                                 </td>
-                                <td><input type="number" name="sequence_no" min="1" value="<%= job.sequence_no || (index + 1) %>" required></td>
-                                <td>
+                                <td class="col-sequence"><input type="number" name="sequence_no" min="1" value="<%= job.sequence_no || (index + 1) %>" required></td>
+                                <td class="col-detail">
                                     <input type="hidden" name="detail_assignments_json" data-detail-json value="<%= JSON.stringify(job.detail_assignments || {}) %>">
                                     <div class="detail-editor" data-job-detail-editor></div>
                                 </td>
-                                <td><input type="number" name="qty_assigned" min="0" step="0.0001" value="<%= job.qty_assigned != null ? job.qty_assigned : 0 %>" readonly></td>
-                                <td>
+                                <td class="col-qty"><input type="number" name="qty_assigned" min="0" step="0.0001" value="<%= job.qty_assigned != null ? job.qty_assigned : 0 %>" readonly></td>
+                                <td class="col-status">
                                     <select name="job_status" required>
                                         <% assignmentStatuses.forEach(function(status) { %>
                                             <option value="<%= status %>" <%= String(job.status || 'PLANNED') === status ? 'selected' : '' %>><%= status %></option>
                                         <% }); %>
                                     </select>
                                 </td>
-                                <td><button type="button" class="danger" onclick="removeJobRow(this)">Remove</button></td>
+                                <td class="col-action"><button type="button" class="danger" onclick="removeJobRow(this)">Remove</button></td>
                             </tr>
                         <% }); %>
                     </tbody>
@@ -460,13 +469,13 @@
         const rowIndex = tbody.children.length + 1;
         const row = document.createElement('tr');
         row.innerHTML = `
-            <td>${rowIndex}</td>
-            <td><select name="scm_job_id" required onchange="handleScmJobChange(this)">${jobOptionsHtml}</select><div class="small" data-job-detail-summary>Select an SCM job to view item lines and remaining quantity.</div></td>
-            <td><input type="number" name="sequence_no" min="1" value="${rowIndex}" required></td>
-            <td><input type="hidden" name="detail_assignments_json" data-detail-json value="{}"><div class="detail-editor" data-job-detail-editor></div></td>
-            <td><input type="number" name="qty_assigned" min="0" step="0.0001" value="0" readonly></td>
-            <td><select name="job_status" required>${jobStatusOptionsHtml}</select></td>
-            <td><button type="button" class="danger" onclick="removeJobRow(this)">Remove</button></td>
+            <td class="col-index">${rowIndex}</td>
+            <td class="col-job"><select name="scm_job_id" required onchange="handleScmJobChange(this)">${jobOptionsHtml}</select><div class="small" data-job-detail-summary>Select an SCM job to view item lines and remaining quantity.</div></td>
+            <td class="col-sequence"><input type="number" name="sequence_no" min="1" value="${rowIndex}" required></td>
+            <td class="col-detail"><input type="hidden" name="detail_assignments_json" data-detail-json value="{}"><div class="detail-editor" data-job-detail-editor></div></td>
+            <td class="col-qty"><input type="number" name="qty_assigned" min="0" step="0.0001" value="0" readonly></td>
+            <td class="col-status"><select name="job_status" required>${jobStatusOptionsHtml}</select></td>
+            <td class="col-action"><button type="button" class="danger" onclick="removeJobRow(this)">Remove</button></td>
         `;
         tbody.appendChild(row);
         updateScmJobRow(row, true);

@@ -1,5 +1,7 @@
 // controllers/productionOrderController.js
 const productionOrderModel = require('../models/productionOrderModel');
+const productLookupModel = require('../models/productLookupModel');
+const vendorLookupModel = require('../models/vendorLookupModel');
 const db = require('../models/db');
 
 function sanitizeRow(row) {
@@ -512,17 +514,9 @@ module.exports = {
     try {
       const statuses = ['OPEN', 'IN_PROGRESS', 'PARTIAL', 'COMPLETED', 'CANCELLED'];
       const productionNo = await productionOrderModel.getNextProductionNo();
-      const vendorOptionsRaw = await db.query(`
-        SELECT
-          vendor1_id,
-          partner_id,
-          name1,
-          name2
-        FROM vendor1
-        ORDER BY partner_id
-      `);
-      const vendorOptions = (vendorOptionsRaw || []).map(sanitizeRow);
-      res.render('productionOrder/productionOrderForm', { statuses, productionNo, vendorOptions });
+      const productIdOptions = await productLookupModel.searchProductIds('', { limit: 100 });
+      const vendorOptions = await vendorLookupModel.getVendorPartnerOptions('', { limit: 1000 });
+      res.render('productionOrder/productionOrderForm', { statuses, productionNo, vendorOptions, productIdOptions });
     } catch (err) {
       console.error('productionOrderController showCreateForm error:', err);
       res.status(500).send('Error loading production order form');
@@ -582,6 +576,26 @@ module.exports = {
     } catch (err) {
       console.error('productionOrderController processCreateForm error:', err);
       res.status(500).send('Error saving production order');
+    }
+  },
+
+  searchProductIds: async (req, res) => {
+    try {
+      const rawQuery = req.query && req.query.q ? String(req.query.q) : '';
+      const query = rawQuery.trim();
+      const rawLimit = req.query && req.query.limit ? req.query.limit : 50;
+      const limit = productLookupModel.normalizeLimit(rawLimit, 50, 100);
+
+      if (query.length < 2) {
+        return res.json({ products: [] });
+      }
+
+      const products = await productLookupModel.searchProductIds(query, { limit });
+
+      return res.json({ products });
+    } catch (err) {
+      console.error('productionOrderController searchProductIds error:', err);
+      return res.status(500).json({ products: [], message: 'Error searching product ids.' });
     }
   },
 
@@ -854,16 +868,8 @@ module.exports = {
       const statuses = ['OPEN', 'PARTIAL', 'COMPLETED', 'CANCELLED'];
       const today = new Date();
       const jobNo = await getNextScmJobNo(today);
-      const vendorOptionsRaw = await db.query(`
-        SELECT
-          vendor1_id,
-          partner_id,
-          name1,
-          name2
-        FROM vendor1
-        ORDER BY partner_id
-      `);
-      const vendorOptions = (vendorOptionsRaw || []).map(sanitizeRow);
+      const productIdOptions = await productLookupModel.searchProductIds('', { limit: 100 });
+      const vendorOptions = await vendorLookupModel.getVendorPartnerOptions('', { limit: 1000 });
 
       res.render('productionOrder/scmJobForm', {
         jobTypes,
@@ -871,7 +877,8 @@ module.exports = {
         statuses,
         jobNo,
         defaultPlannedDate: today.toISOString().slice(0, 10),
-        vendorOptions
+        vendorOptions,
+        productIdOptions
       });
     } catch (err) {
       console.error('productionOrderController showScmJobForm error:', err);
@@ -1045,16 +1052,7 @@ module.exports = {
       const jobStatuses = ['PLANNED', 'LOADED', 'DELIVERED'];
       const today = new Date();
       const planNo = await getNextTransportPlanNo(today);
-      const vendorOptionsRaw = await db.query(`
-        SELECT
-          vendor1_id,
-          partner_id,
-          name1,
-          name2
-        FROM vendor1
-        ORDER BY partner_id
-      `);
-      const vendorOptions = (vendorOptionsRaw || []).map(sanitizeRow);
+      const vendorOptions = await vendorLookupModel.getVendorPartnerOptions('', { limit: 1000 });
       const scmJobs = await getTransportPlanJobOptions();
       const scmJobDetailsByJob = await getTransportPlanJobDetailLookup(scmJobs);
 
@@ -1103,16 +1101,7 @@ module.exports = {
 
       const scmJobs = await getTransportPlanJobOptions(enrichedPlanJobs);
       const scmJobDetailsByJob = await getTransportPlanJobDetailLookup(scmJobs, transportPlanId);
-      const vendorOptionsRaw = await db.query(`
-        SELECT
-          vendor1_id,
-          partner_id,
-          name1,
-          name2
-        FROM vendor1
-        ORDER BY partner_id
-      `);
-      const vendorOptions = (vendorOptionsRaw || []).map(sanitizeRow);
+      const vendorOptions = await vendorLookupModel.getVendorPartnerOptions('', { limit: 1000 });
       const startVendor = vendorOptions.find(vendor => String(vendor.vendor1_id) === String(editingPlan.start_location || '')) || null;
       const endVendor = vendorOptions.find(vendor => String(vendor.vendor1_id) === String(editingPlan.end_location || '')) || null;
 

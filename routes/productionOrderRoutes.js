@@ -12,6 +12,7 @@ router.post('/transport-plan/form', productionOrderController.saveTransportPlan)
 router.get('/transport-plan/:transportPlanId/edit', productionOrderController.showEditTransportPlanForm);
 router.post('/transport-plan/:transportPlanId/edit', productionOrderController.updateTransportPlan);
 router.get('/create', productionOrderController.showCreateForm);
+router.get('/products/search', productionOrderController.searchProductIds);
 router.post('/create', productionOrderController.processCreateForm);
 router.post('/:orderId/details/:detailId/progress', productionOrderController.updateDetailProgress);
 router.post('/:orderId/details/:detailId/complete', productionOrderController.completeDetailAndCreateScmJob);
