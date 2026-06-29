@@ -132,3 +132,18 @@ CREATE TABLE `coil_remark` (
   KEY `coil_remark_po2_idx` (`po2_id`),
   CONSTRAINT `coil_remark_po2` FOREIGN KEY (`po2_id`) REFERENCES `po2` (`po2_id`) ON DELETE CASCADE
 ) ENGINE=InnoDB AUTO_INCREMENT=10169 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE `coil_receipt_match` (
+  `coil_receipt_match_id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `transport_plan_job_id` BIGINT(20) NOT NULL,
+  `product_id` varchar(45) NOT NULL,
+  `match_source` varchar(20) NOT NULL DEFAULT 'MANUAL',
+  `match_note` varchar(255) DEFAULT NULL,
+  `matched_by` varchar(45) DEFAULT NULL,
+  `matched_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`coil_receipt_match_id`),
+  UNIQUE KEY `uq_crm_job_product` (`transport_plan_job_id`,`product_id`),
+  KEY `idx_crm_product_id` (`product_id`),
+  KEY `idx_crm_matched_at` (`matched_at`),
+  CONSTRAINT `fk_crm_transport_plan_job` FOREIGN KEY (`transport_plan_job_id`) REFERENCES `transport_plan_job` (`transport_plan_job_id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;

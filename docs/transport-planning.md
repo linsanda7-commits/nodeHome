@@ -34,3 +34,16 @@ In transport plan form:
 
 Transport plan remains a planning artifact.
 Physical movement and execution should still be recorded in operational movement logs such as coil_move.
+
+## Operational Data Entry
+
+Transport plans only schedule work.
+
+Actual execution is recorded in operational movement tables.
+
+For coil transport:
+
+- HQ enters movement into `coil_move_detail`.
+- Factory enters receiving movement into `coil_move_detail_f`.
+
+These records represent the physical execution of transport rather than the transport plan itself.

@@ -62,6 +62,8 @@
         .detail-card { border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: #fafafa; }
         .detail-card .label { display: block; color: var(--muted); font-size: 12px; margin-bottom: 4px; }
         .detail-card .value { font-weight: 700; word-break: break-word; }
+        .match-ok { color: #15803d; font-weight: 700; }
+        .match-warn { color: #b45309; font-weight: 700; }
         @media (max-width: 1100px) { .stats, .details-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
         @media (max-width: 700px) { body { padding: 14px; } .hero { flex-direction: column; align-items: flex-start; } .stats, .details-grid { grid-template-columns: 1fr; } .modal { padding: 10px; } }
     </style>
@@ -102,6 +104,8 @@
         <button onclick="location.href='/productionOrders'">Production Orders</button>
         <button class="primary" onclick="location.href='/productionOrders/transport-plan'">Transport Plans</button>
         <button onclick="location.href='/productionOrders/transport-plan/form'">New SCM Transport Plan</button>
+<%# button was to connect to coilReceiptForm %>
+        <button class="secondary" onclick="location.href='/productionOrders/coil-receipt'">Coil Receipts</button>        
     </div>
 
     <div class="hero">
@@ -139,7 +143,7 @@
         <div class="panel-header">
             <div>
                 <h2>Transport Plans</h2>
-                <div class="small">Each row is one SCM transport schedule in transport_plan with linked jobs from transport_plan_job.</div>
+                <div class="small">Each row is one SCM transport schedule in transport_plan with linked jobs from transport_plan_job. For COIL_PURCHASE jobs, delivered is validated by receipt product IDs in coil_move_detail and coil_move_detail_f within the selected date range.</div>
             </div>
         </div>
         <div class="table-wrap">
@@ -227,6 +231,8 @@
                                 <th>#</th>
                                 <th>SCM Job No</th>
                                 <th>Source / Job Type</th>
+                                <th>Item Product IDs</th>
+                                <th>Receipt Match (Date Range)</th>
                                 <th>Sequence No</th>
                                 <th>Qty Assigned</th>
                                 <th>Status</th>
@@ -283,22 +289,39 @@
             ['Dispatch', plan.departure_time ? String(plan.departure_time).slice(0, 16).replace('T', ' ') : ''],
             ['Est. Return', plan.estimated_return_time ? String(plan.estimated_return_time).slice(0, 16).replace('T', ' ') : ''],
             ['Created By', plan.created_by || ''],
-            ['Remark', plan.remark || '']
+            ['Remark', plan.remark || ''],
+            ['Receipt Check Range', '<%= (activeFilter.startDate || "") + " to " + (activeFilter.endDate || "") %>']
         ].map(function(pair) {
             return '<div class="detail-card"><span class="label">' + escapeHtml(pair[0]) + '</span><div class="value">' + escapeHtml(pair[1]) + '</div></div>';
         }).join('');
 
         if (!details.length) {
-            body.innerHTML = '<tr><td colspan="6" class="empty">No assigned jobs for this transport plan.</td></tr>';
+            body.innerHTML = '<tr><td colspan="8" class="empty">No assigned jobs for this transport plan.</td></tr>';
         } else {
             body.innerHTML = details.map(function(detail, index) {
+                const itemProductIds = Array.isArray(detail.item_product_ids) ? detail.item_product_ids : [];
+                const itemText = itemProductIds.length ? itemProductIds.join(', ') : '-';
+                const sourceType = String(detail.source_type || '').trim().toUpperCase();
+
+                let receiptCheckHtml = '-';
+                if (sourceType === 'COIL_PURCHASE') {
+                    const matched = Number(detail.receipt_match_count || 0);
+                    const total = Number(detail.receipt_item_count || 0);
+                    const cssClass = (total > 0 && matched === total) ? 'match-ok' : 'match-warn';
+                    receiptCheckHtml = '<span class="' + cssClass + '">' + matched + '/' + total + ' matched</span>';
+                }
+
+                const effectiveStatus = detail.effective_status || detail.status || '';
+
                 return '<tr>' +
                     '<td>' + (index + 1) + '</td>' +
                     '<td>' + escapeHtml(detail.job_no || ('#' + (detail.scm_job_id || ''))) + '</td>' +
                     '<td>' + escapeHtml((detail.source_type || detail.job_type || '') + (detail.source_id != null ? ' #' + detail.source_id : '')) + '</td>' +
+                    '<td>' + escapeHtml(itemText) + '</td>' +
+                    '<td>' + receiptCheckHtml + '</td>' +
                     '<td>' + escapeHtml(detail.sequence_no || '') + '</td>' +
                     '<td>' + escapeHtml(detail.qty_assigned || '') + '</td>' +
-                    '<td>' + escapeHtml(detail.status || '') + '</td>' +
+                    '<td>' + escapeHtml(effectiveStatus) + '</td>' +
                 '</tr>';
             }).join('');
         }

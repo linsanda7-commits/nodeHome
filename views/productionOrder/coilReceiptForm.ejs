@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">    
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Coil Receipt Form</title>
+    <style>
+        :root {
+            --bg: #f4f6f8;
+            --panel: #ffffff;
+            --text: #1f2937;
+            --muted: #6b7280;
+            --line: #d7dde5;
+            --primary: #0f766e;
+            --accent: #2563eb;
+        }
+
+        * { box-sizing: border-box; }
+        body { margin: 0; padding: 24px; font-family: Arial, Helvetica, sans-serif; background: linear-gradient(180deg, #eef2f7 0%, var(--bg) 100%); color: var(--text); }
+        .shell { max-width: 1380px; margin: 0 auto; }
+        .nav { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
+        .nav button { border: 0; border-radius: 10px; padding: 10px 14px; cursor: pointer; background: #374151; color: #fff; }
+        .hero { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 18px; }
+        .hero h1 { margin: 0; font-size: 30px; }
+        .hero p { margin: 6px 0 0; color: var(--muted); }
+        .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 12px 24px rgba(15, 23, 42, 0.05); overflow: hidden; }
+        .panel-header { padding: 16px 18px; border-bottom: 1px solid var(--line); }
+        .panel-header h2 { margin: 0; font-size: 18px; }
+        .small { color: var(--muted); font-size: 13px; }
+        .filters { padding: 16px 18px; border-bottom: 1px solid var(--line); display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+        .field { display: flex; flex-direction: column; gap: 6px; min-width: 180px; }
+        .field label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+        .field input { border: 1px solid #cfd6de; border-radius: 10px; padding: 10px 12px; font-size: 14px; }
+        .action-btn { border: 0; border-radius: 8px; padding: 10px 14px; background: var(--accent); color: #fff; cursor: pointer; }
+        .action-btn.primary { background: var(--primary); }
+        .action-btn.secondary { background: #475569; }
+        .summary { padding: 14px 18px; border-bottom: 1px solid var(--line); display: flex; gap: 16px; flex-wrap: wrap; }
+        .stat { padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fafafa; }
+        .table-wrap { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; min-width: 980px; }
+        th, td { border-bottom: 1px solid var(--line); padding: 12px 10px; text-align: left; vertical-align: top; font-size: 14px; }
+        th { background: #f9fafb; color: #374151; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; }
+        .match-ok { color: #15803d; font-weight: 700; }
+        .match-warn { color: #b45309; font-weight: 700; }
+        .notice { margin: 14px 18px; border-radius: 10px; padding: 10px 12px; border: 1px solid #bbf7d0; background: #f0fdf4; color: #166534; }
+        .error { margin: 14px 18px; border-radius: 10px; padding: 10px 12px; border: 1px solid #fecaca; background: #fef2f2; color: #991b1b; }
+        .manual-form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+        .manual-form input[type="text"] { border: 1px solid #cfd6de; border-radius: 8px; padding: 6px 8px; font-size: 13px; }
+        .checkbox-grid { display: flex; flex-direction: column; gap: 6px; max-width: 320px; }
+        .checkbox-item { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+        .pill { display: inline-block; border-radius: 999px; font-size: 11px; padding: 1px 7px; }
+        .pill.auto { background: #dcfce7; color: #166534; }
+        .pill.manual { background: #dbeafe; color: #1d4ed8; }
+        .empty { text-align: center; padding: 28px 16px; color: var(--muted); }
+    </style>
+</head>
+
+<body>
+<%
+    const activeFilter = typeof filter !== 'undefined' && filter ? filter : { startDate: '', endDate: '' };
+    const matchRows = Array.isArray(jobs) ? jobs : [];
+    const syncInfo = typeof syncResult !== 'undefined' && syncResult ? syncResult : { updatedCount: 0, deliveredCount: 0 };
+    const noticeText = (typeof locals !== 'undefined' && locals && locals.notice) ? String(locals.notice) : '';
+    const errorText = (typeof locals !== 'undefined' && locals && locals.errorMessage) ? String(locals.errorMessage) : '';
+%>
+<div class="shell">
+    <div class="nav">
+        <button onclick="location.href='/menu'">Home</button>
+        <button onclick="location.href='/productionOrders'">Back To Production Orders</button>
+        <button onclick="location.href='/productionOrders/transport-plan'">Transport Plans</button>
+        <button onclick="location.href='/productionOrders/coil-receipt'">View Coil Receipts</button>
+    </div>
+    <div class="hero">
+        <div>
+            <h1><%= coilReceiptHeading %></h1>
+            <p><%= coilReceiptDescription %></p>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-header">
+            <h2>Coil Receipt Match</h2>
+            <div class="small">Source type COIL_PURCHASE only. Transport job status becomes DELIVERED only after full product_id match from coil_move_detail and coil_move_detail_f within date range.</div>
+        </div>
+
+        <% if (noticeText) { %>
+            <div class="notice"><%= noticeText %></div>
+        <% } %>
+        <% if (errorText) { %>
+            <div class="error"><%= errorText %></div>
+        <% } %>
+
+        <form class="filters" method="GET" action="/productionOrders/coil-receipt">
+            <div class="field">
+                <label for="start_date">Start Date</label>
+                <input type="date" id="start_date" name="start_date" value="<%= activeFilter.startDate || '' %>">
+            </div>
+            <div class="field">
+                <label for="end_date">End Date</label>
+                <input type="date" id="end_date" name="end_date" value="<%= activeFilter.endDate || '' %>">
+            </div>
+            <button type="submit" class="action-btn secondary">Search Matches</button>
+        </form>
+
+        <form class="filters" method="POST" action="/productionOrders/coil-receipt/sync" style="border-top:1px dashed var(--line);">
+            <input type="hidden" name="start_date" value="<%= activeFilter.startDate || '' %>">
+            <input type="hidden" name="end_date" value="<%= activeFilter.endDate || '' %>">
+            <button type="submit" class="action-btn primary">Apply DELIVERED Status From Matches</button>
+            <div class="small">This updates `transport_plan_job.status` to `DELIVERED` only for fully matched jobs.</div>
+        </form>
+
+        <div class="summary">
+            <div class="stat"><strong>Matched Jobs:</strong> <%= matchRows.filter(row => row.is_delivered_by_receipt).length %></div>
+            <div class="stat"><strong>Total COIL_PURCHASE Jobs:</strong> <%= matchRows.length %></div>
+            <div class="stat"><strong>Status Updated:</strong> <%= Number(syncInfo.updatedCount || 0) %></div>
+            <div class="stat"><strong>Delivered Eligible:</strong> <%= Number(syncInfo.deliveredCount || 0) %></div>
+        </div>
+
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Plan No</th>
+                        <th>SCM Job No</th>
+                        <th>Item Product IDs</th>
+                        <th>Receipt Product IDs (Found)</th>
+                        <th>Auto Match</th>
+                        <th>Manual Match</th>
+                        <th>Total Match</th>
+                        <th>Current Status</th>
+                        <th>Effective Status</th>
+                        <th>Manual Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <% if (matchRows.length) { %>
+                        <% matchRows.forEach(function(row, index) { %>
+                            <% const autoMatched = Number((row.auto_matched_product_ids || []).length || 0); %>
+                            <% const manualMatched = Number((row.manual_matched_product_ids || []).length || 0); %>
+                            <% const autoList = Array.isArray(row.auto_matched_product_ids) ? row.auto_matched_product_ids : []; %>
+                            <% const manualList = Array.isArray(row.manual_matched_product_ids) ? row.manual_matched_product_ids : []; %>
+                            <% const matched = Number(row.receipt_match_count || 0); const total = Number(row.receipt_item_count || 0); const isMatched = total > 0 && matched === total; %>
+                            <tr>
+                                <td><%= index + 1 %></td>
+                                <td><%= row.plan_no || ('#' + row.transport_plan_id) %></td>
+                                <td><%= row.job_no || ('#' + row.scm_job_id) %></td>
+                                <td><%= (row.item_product_ids || []).length ? row.item_product_ids.join(', ') : '-' %></td>
+                                <td><%= autoList.length ? autoList.join(', ') : '-' %></td>
+                                <td><span class="<%= autoMatched > 0 ? 'match-ok' : 'match-warn' %>"><%= autoMatched %>/<%= total %></span></td>
+                                <td><span class="<%= manualMatched > 0 ? 'match-ok' : 'match-warn' %>"><%= manualMatched %>/<%= total %></span></td>
+                                <td>
+                                    <span class="<%= isMatched ? 'match-ok' : 'match-warn' %>"><%= matched %>/<%= total %> matched</span>
+                                </td>
+                                <td><%= row.transport_job_status || 'PLANNED' %></td>
+                                <td><%= row.effective_status || row.transport_job_status || 'PLANNED' %></td>
+                                <td>
+                                    <% if ((autoList || []).length) { %>
+                                        <form class="manual-form" method="POST" action="/productionOrders/coil-receipt/manual-match">
+                                            <input type="hidden" name="start_date" value="<%= activeFilter.startDate || '' %>">
+                                            <input type="hidden" name="end_date" value="<%= activeFilter.endDate || '' %>">
+                                            <input type="hidden" name="transport_plan_job_id" value="<%= row.transport_plan_job_id %>">
+                                            <div class="checkbox-grid">
+                                                <% (autoList || []).forEach(function(productId) { %>
+                                                    <% const isAuto = autoList.includes(productId); %>
+                                                    <% const isManual = manualList.includes(productId); %>
+                                                    <% const isChecked = isManual; %>
+                                                    <label class="checkbox-item">
+                                                        <input type="checkbox" name="selected_product_ids" value="<%= productId %>" <%= isChecked ? 'checked' : '' %>>
+                                                        <span><%= productId %></span>
+                                                        <% if (isAuto) { %><span class="pill auto">auto</span><% } %>
+                                                        <% if (isManual) { %><span class="pill manual">manual</span><% } %>
+                                                    </label>
+                                                <% }) %>
+                                            </div>
+                                            <input type="text" name="match_note" placeholder="manual reason (optional)" maxlength="255">
+                                            <button type="submit" class="action-btn secondary">Save Checkbox Match</button>
+                                        </form>
+                                    <% } else { %>
+                                        <span class="small">No receipt product_id found in selected date range.</span>
+                                    <% } %>
+                                </td>
+                            </tr>
+                        <% }) %>
+                    <% } else { %>
+                        <tr><td colspan="11" class="empty">No COIL_PURCHASE transport jobs found for this date range.</td></tr>
+                    <% } %>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+</body>
+
+</html>

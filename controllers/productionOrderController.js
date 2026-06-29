@@ -460,6 +460,280 @@ async function persistTransportPlan(reqBody, transportPlanId = null) {
   }
 }
 
+async function getCoilReceiptProductSet(startDate, endDate, productIds = []) {
+  const trimmedProducts = Array.from(new Set((productIds || []).map(productId => String(productId || '').trim()).filter(Boolean)));
+  if (!trimmedProducts.length) return new Set();
+
+  const productPlaceholders = trimmedProducts.map(() => '?').join(',');
+  const receiptRows = await db.query(
+    `
+      SELECT DISTINCT receipt_rows.product_id
+      FROM (
+        SELECT TRIM(product_id) AS product_id
+        FROM coil_move_detail
+        WHERE product_id IS NOT NULL
+          AND product_id <> ''
+          AND deliver >= ?
+          AND deliver < DATE_ADD(?, INTERVAL 1 DAY)
+
+        UNION ALL
+
+        SELECT TRIM(product_id) AS product_id
+        FROM coil_move_detail_f
+        WHERE product_id IS NOT NULL
+          AND product_id <> ''
+          AND deliver >= ?
+          AND deliver < DATE_ADD(?, INTERVAL 1 DAY)
+      ) AS receipt_rows
+      WHERE receipt_rows.product_id IN (${productPlaceholders})
+    `,
+    [
+      startDate,
+      endDate,
+      startDate,
+      endDate,
+      ...trimmedProducts
+    ]
+  );
+
+  const matchedSet = new Set();
+  (receiptRows || []).map(sanitizeRow).forEach(row => {
+    const productId = String(row.product_id || '').trim();
+    if (productId) matchedSet.add(productId);
+  });
+
+  return matchedSet;
+}
+
+async function getManualCoilReceiptMatches(transportPlanJobIds = []) {
+  const normalizedIds = (transportPlanJobIds || [])
+    .map(value => Number(value))
+    .filter(Number.isFinite);
+
+  if (!normalizedIds.length) return [];
+
+  const placeholders = normalizedIds.map(() => '?').join(',');
+  try {
+    const rows = await db.query(
+      `
+        SELECT
+          transport_plan_job_id,
+          product_id,
+          match_note,
+          matched_by,
+          matched_at
+        FROM coil_receipt_match
+        WHERE transport_plan_job_id IN (${placeholders})
+      `,
+      normalizedIds
+    );
+
+    return (rows || []).map(sanitizeRow);
+  } catch (err) {
+    if (err && (err.code === 'ER_NO_SUCH_TABLE' || err.errno === 1146)) {
+      return [];
+    }
+    throw err;
+  }
+}
+
+async function addManualCoilReceiptMatch(transportPlanJobId, productId, options = {}) {
+  const normalizedJobId = Number(transportPlanJobId);
+  const normalizedProductId = String(productId || '').trim();
+  if (!Number.isFinite(normalizedJobId) || !normalizedProductId) {
+    return { inserted: false, reason: 'invalid-input' };
+  }
+
+  const jobRows = await db.query(
+    `
+      SELECT
+        tpj.transport_plan_job_id,
+        sj.source_type
+      FROM transport_plan_job AS tpj
+      INNER JOIN scm_job AS sj
+        ON sj.scm_job_id = tpj.scm_job_id
+      WHERE tpj.transport_plan_job_id = ?
+      LIMIT 1
+    `,
+    [normalizedJobId]
+  );
+
+  const job = sanitizeRow((jobRows && jobRows[0]) || {});
+  if (!job.transport_plan_job_id) {
+    return { inserted: false, reason: 'job-not-found' };
+  }
+
+  if (String(job.source_type || '').trim().toUpperCase() !== 'COIL_PURCHASE') {
+    return { inserted: false, reason: 'source-not-coil-purchase' };
+  }
+
+  const productRows = await db.query(
+    `
+      SELECT 1
+      FROM transport_plan_job_detail AS tpjd
+      INNER JOIN scm_job_detail AS sjd
+        ON sjd.scm_job_detail_id = tpjd.scm_job_detail_id
+      WHERE tpjd.transport_plan_job_id = ?
+        AND TRIM(COALESCE(sjd.product_id, '')) = ?
+      LIMIT 1
+    `,
+    [normalizedJobId, normalizedProductId]
+  );
+
+  if (!productRows || !productRows.length) {
+    return { inserted: false, reason: 'product-not-in-assigned-items' };
+  }
+
+  const note = options.note ? String(options.note).trim() : null;
+  const matchedBy = options.matchedBy ? String(options.matchedBy).trim() : null;
+
+  await db.query(
+    `
+      INSERT INTO coil_receipt_match
+        (transport_plan_job_id, product_id, match_source, match_note, matched_by, matched_at)
+      VALUES (?, ?, 'MANUAL', ?, ?, NOW())
+      ON DUPLICATE KEY UPDATE
+        match_note = VALUES(match_note),
+        matched_by = VALUES(matched_by),
+        matched_at = NOW()
+    `,
+    [normalizedJobId, normalizedProductId, note, matchedBy]
+  );
+
+  return { inserted: true, reason: 'ok' };
+}
+
+async function buildCoilReceiptMatchSnapshot(startDate, endDate) {
+  const rows = await db.query(
+    `
+      SELECT
+        tp.transport_plan_id,
+        tp.plan_no,
+        tp.plan_date,
+        tpj.transport_plan_job_id,
+        tpj.status AS transport_job_status,
+        sj.scm_job_id,
+        sj.job_no,
+        sj.source_type,
+        sj.source_id,
+        tpjd.scm_job_detail_id,
+        sjd.product_id
+      FROM transport_plan AS tp
+      INNER JOIN transport_plan_job AS tpj
+        ON tpj.transport_plan_id = tp.transport_plan_id
+      INNER JOIN scm_job AS sj
+        ON sj.scm_job_id = tpj.scm_job_id
+      LEFT JOIN transport_plan_job_detail AS tpjd
+        ON tpjd.transport_plan_job_id = tpj.transport_plan_job_id
+      LEFT JOIN scm_job_detail AS sjd
+        ON sjd.scm_job_detail_id = tpjd.scm_job_detail_id
+      WHERE tp.plan_date BETWEEN ? AND ?
+        AND UPPER(COALESCE(sj.source_type, '')) = 'COIL_PURCHASE'
+      ORDER BY tp.plan_date, tp.transport_plan_id, tpj.sequence_no, tpj.transport_plan_job_id, tpjd.scm_job_detail_id
+    `,
+    [startDate, endDate]
+  );
+
+  const jobsByTransportJobId = new Map();
+  const allProductIds = new Set();
+
+  (rows || []).map(sanitizeRow).forEach(row => {
+    const jobId = String(row.transport_plan_job_id || '');
+    if (!jobId) return;
+
+    if (!jobsByTransportJobId.has(jobId)) {
+      jobsByTransportJobId.set(jobId, {
+        transport_plan_id: row.transport_plan_id,
+        plan_no: row.plan_no,
+        plan_date: row.plan_date,
+        transport_plan_job_id: row.transport_plan_job_id,
+        transport_job_status: row.transport_job_status,
+        scm_job_id: row.scm_job_id,
+        job_no: row.job_no,
+        source_type: row.source_type,
+        source_id: row.source_id,
+        item_product_ids: []
+      });
+    }
+
+    const entry = jobsByTransportJobId.get(jobId);
+    const productId = String(row.product_id || '').trim();
+    if (productId && !entry.item_product_ids.includes(productId)) {
+      entry.item_product_ids.push(productId);
+      allProductIds.add(productId);
+    }
+  });
+
+  const receiptProductSet = await getCoilReceiptProductSet(startDate, endDate, Array.from(allProductIds));
+  const manualRows = await getManualCoilReceiptMatches(Array.from(jobsByTransportJobId.keys()));
+  const manualProductByJob = new Map();
+
+  (manualRows || []).forEach(row => {
+    const jobKey = String(row.transport_plan_job_id || '');
+    const productId = String(row.product_id || '').trim();
+    if (!jobKey || !productId) return;
+    if (!manualProductByJob.has(jobKey)) manualProductByJob.set(jobKey, new Set());
+    manualProductByJob.get(jobKey).add(productId);
+  });
+
+  const jobs = Array.from(jobsByTransportJobId.values()).map(job => {
+    const jobKey = String(job.transport_plan_job_id || '');
+    const manualSet = manualProductByJob.get(jobKey) || new Set();
+    const autoMatchedProducts = job.item_product_ids.filter(productId => receiptProductSet.has(productId));
+    const manualMatchedProducts = job.item_product_ids.filter(productId => manualSet.has(productId));
+    const matchedProducts = Array.from(new Set([...autoMatchedProducts, ...manualMatchedProducts]));
+    const totalItems = job.item_product_ids.length;
+    const isDeliveredByReceipt = totalItems > 0 && matchedProducts.length === totalItems;
+
+    return {
+      ...job,
+      auto_matched_product_ids: autoMatchedProducts,
+      manual_matched_product_ids: manualMatchedProducts,
+      receipt_item_count: totalItems,
+      receipt_match_count: matchedProducts.length,
+      receipt_matched_product_ids: matchedProducts,
+      is_delivered_by_receipt: isDeliveredByReceipt,
+      effective_status: isDeliveredByReceipt ? 'DELIVERED' : (job.transport_job_status || 'PLANNED')
+    };
+  });
+
+  return {
+    jobs,
+    startDate,
+    endDate
+  };
+}
+
+async function applyCoilReceiptStatusSync(startDate, endDate) {
+  const snapshot = await buildCoilReceiptMatchSnapshot(startDate, endDate);
+  const deliveredJobIds = snapshot.jobs
+    .filter(job => job.is_delivered_by_receipt)
+    .map(job => Number(job.transport_plan_job_id))
+    .filter(Number.isFinite);
+
+  let updatedCount = 0;
+  if (deliveredJobIds.length) {
+    const placeholders = deliveredJobIds.map(() => '?').join(',');
+    const result = await db.query(
+      `
+        UPDATE transport_plan_job
+        SET status = 'DELIVERED'
+        WHERE transport_plan_job_id IN (${placeholders})
+          AND COALESCE(status, '') <> 'DELIVERED'
+      `,
+      deliveredJobIds
+    );
+
+    updatedCount = Number((result && (result.affectedRows || result.affected_rows)) || 0);
+  }
+
+  return {
+    ...snapshot,
+    updatedCount,
+    deliveredCount: deliveredJobIds.length
+  };
+}
+
 module.exports = {
   displayProductionOrders: async (req, res) => {
     try {
@@ -1189,6 +1463,7 @@ module.exports = {
 
       const planIds = plans.map(plan => plan.transport_plan_id).filter(Boolean);
       let jobsRaw = [];
+      let jobItemDetailsRaw = [];
       if (planIds.length) {
         const placeholders = planIds.map(() => '?').join(',');
         jobsRaw = await db.query(`
@@ -1210,10 +1485,116 @@ module.exports = {
           WHERE tpj.transport_plan_id IN (${placeholders})
           ORDER BY tpj.transport_plan_id, tpj.sequence_no, tpj.transport_plan_job_id
         `, planIds);
+
+        try {
+          jobItemDetailsRaw = await db.query(`
+            SELECT
+              tpj.transport_plan_job_id,
+              tpj.transport_plan_id,
+              tpjd.scm_job_detail_id,
+              sjd.product_id,
+              tpjd.qty_assigned,
+              sjd.qty_required,
+              sjd.qty_completed
+            FROM transport_plan_job AS tpj
+            LEFT JOIN transport_plan_job_detail AS tpjd
+              ON tpjd.transport_plan_job_id = tpj.transport_plan_job_id
+            LEFT JOIN scm_job_detail AS sjd
+              ON sjd.scm_job_detail_id = tpjd.scm_job_detail_id
+            WHERE tpj.transport_plan_id IN (${placeholders})
+            ORDER BY tpj.transport_plan_id, tpj.transport_plan_job_id, tpjd.scm_job_detail_id
+          `, planIds);
+        } catch (err) {
+          if (!(err && (err.code === 'ER_NO_SUCH_TABLE' || err.errno === 1146))) {
+            throw err;
+          }
+          jobItemDetailsRaw = [];
+        }
+      }
+
+      const itemDetailsByTransportPlanJob = {};
+      (jobItemDetailsRaw || []).map(sanitizeRow).forEach(detail => {
+        const jobKey = String(detail.transport_plan_job_id);
+        if (!itemDetailsByTransportPlanJob[jobKey]) itemDetailsByTransportPlanJob[jobKey] = [];
+        itemDetailsByTransportPlanJob[jobKey].push(detail);
+      });
+
+      const normalizedJobRows = (jobsRaw || []).map(sanitizeRow);
+      const coilPurchaseProductIds = new Set();
+
+      normalizedJobRows.forEach(job => {
+        const jobKey = String(job.transport_plan_job_id);
+        const itemDetails = itemDetailsByTransportPlanJob[jobKey] || [];
+        const uniqueProductIds = Array.from(new Set(itemDetails
+          .map(detail => String(detail.product_id || '').trim())
+          .filter(Boolean)));
+
+        job.item_details = itemDetails;
+        job.item_product_ids = uniqueProductIds;
+
+        const sourceType = String(job.source_type || '').trim().toUpperCase();
+        if (sourceType === 'COIL_PURCHASE') {
+          uniqueProductIds.forEach(productId => coilPurchaseProductIds.add(productId));
+        }
+      });
+
+      const coilReceiptProductSet = new Set();
+      const lookupProductIds = Array.from(coilPurchaseProductIds);
+      if (lookupProductIds.length) {
+        const productPlaceholders = lookupProductIds.map(() => '?').join(',');
+        const receiptRows = await db.query(
+          `
+            SELECT DISTINCT receipt_rows.product_id
+            FROM (
+              SELECT TRIM(product_id) AS product_id
+              FROM coil_move_detail
+              WHERE product_id IS NOT NULL
+                AND product_id <> ''
+                AND deliver >= ?
+                AND deliver < DATE_ADD(?, INTERVAL 1 DAY)
+
+              UNION ALL
+
+              SELECT TRIM(product_id) AS product_id
+              FROM coil_move_detail_f
+              WHERE product_id IS NOT NULL
+                AND product_id <> ''
+                AND deliver >= ?
+                AND deliver < DATE_ADD(?, INTERVAL 1 DAY)
+            ) AS receipt_rows
+            WHERE receipt_rows.product_id IN (${productPlaceholders})
+          `,
+          [
+            filter.startDate,
+            filter.endDate,
+            filter.startDate,
+            filter.endDate,
+            ...lookupProductIds
+          ]
+        );
+
+        (receiptRows || []).map(sanitizeRow).forEach(row => {
+          const productId = String(row.product_id || '').trim();
+          if (productId) coilReceiptProductSet.add(productId);
+        });
       }
 
       const planJobsByPlan = {};
-      (jobsRaw || []).map(sanitizeRow).forEach(job => {
+      normalizedJobRows.forEach(job => {
+        const sourceType = String(job.source_type || '').trim().toUpperCase();
+        const jobProductIds = Array.isArray(job.item_product_ids) ? job.item_product_ids : [];
+
+        job.receipt_match_count = 0;
+        job.receipt_item_count = jobProductIds.length;
+        job.receipt_matched_product_ids = [];
+        job.effective_status = job.status || 'PLANNED';
+
+        if (sourceType === 'COIL_PURCHASE') {
+          const matchedProducts = jobProductIds.filter(productId => coilReceiptProductSet.has(productId));
+          job.receipt_match_count = matchedProducts.length;
+          job.receipt_matched_product_ids = matchedProducts;
+        }
+
         const key = String(job.transport_plan_id);
         if (!planJobsByPlan[key]) planJobsByPlan[key] = [];
         planJobsByPlan[key].push(job);
@@ -1223,6 +1604,231 @@ module.exports = {
     } catch (err) {
       console.error('productionOrderController displayTransportPlans error:', err);
       res.status(500).send('Error fetching transport plans');
+    }
+  },
+
+  showCoilReceiptForm: async (req, res) => {
+    try {
+      const filter = getTransportPlanRange(req.query);
+      const snapshot = await buildCoilReceiptMatchSnapshot(filter.startDate, filter.endDate);
+
+      const notice = req.query && req.query.notice ? String(req.query.notice) : '';
+      const errorMessage = req.query && req.query.error ? String(req.query.error) : '';
+
+      res.render('productionOrder/coilReceiptForm', {
+        coilReceiptHeading: 'Coil Receipt Match Check',
+        coilReceiptDescription: 'Match transport plan item product IDs against coil_move_detail and coil_move_detail_f before delivered status is applied.',
+        filter,
+        jobs: snapshot.jobs,
+        notice,
+        errorMessage,
+        syncResult: {
+          updatedCount: Number(req.query.updated_count || 0),
+          deliveredCount: Number(req.query.delivered_count || 0)
+        }
+      });
+    } catch (err) {
+      console.error('productionOrderController showCoilReceiptForm error:', err);
+      res.status(500).send('Error loading coil receipt match form');
+    }
+  },
+
+  syncCoilReceiptMatches: async (req, res) => {
+    try {
+      const rawStartDate = req.body && req.body.start_date ? req.body.start_date : null;
+      const rawEndDate = req.body && req.body.end_date ? req.body.end_date : null;
+
+      let startDate = normalizeDateOnlyInput(rawStartDate);
+      let endDate = normalizeDateOnlyInput(rawEndDate);
+
+      if (!startDate || !endDate) {
+        const range = getTransportPlanRange({});
+        startDate = startDate || range.startDate;
+        endDate = endDate || range.endDate;
+      }
+
+      if (startDate > endDate) {
+        const swapped = startDate;
+        startDate = endDate;
+        endDate = swapped;
+      }
+
+      const syncResult = await applyCoilReceiptStatusSync(startDate, endDate);
+
+      const query = new URLSearchParams({
+        start_date: startDate,
+        end_date: endDate,
+        notice: `Delivered sync completed. Updated ${String(syncResult.updatedCount || 0)} row(s).`,
+        updated_count: String(syncResult.updatedCount || 0),
+        delivered_count: String(syncResult.deliveredCount || 0)
+      });
+
+      res.redirect(`/productionOrders/coil-receipt?${query.toString()}`);
+    } catch (err) {
+      console.error('productionOrderController syncCoilReceiptMatches error:', err);
+      res.status(500).send('Error syncing delivered status from coil receipts');
+    }
+  },
+
+  addManualCoilReceiptMatch: async (req, res) => {
+    try {
+      const rawStartDate = req.body && req.body.start_date ? req.body.start_date : null;
+      const rawEndDate = req.body && req.body.end_date ? req.body.end_date : null;
+      let startDate = normalizeDateOnlyInput(rawStartDate);
+      let endDate = normalizeDateOnlyInput(rawEndDate);
+
+      if (!startDate || !endDate) {
+        const range = getTransportPlanRange({});
+        startDate = startDate || range.startDate;
+        endDate = endDate || range.endDate;
+      }
+
+      if (startDate > endDate) {
+        const swapped = startDate;
+        startDate = endDate;
+        endDate = swapped;
+      }
+
+      const transportPlanJobId = req.body ? Number(req.body.transport_plan_job_id) : NaN;
+      const selectedProductsRaw = req.body && req.body.selected_product_ids
+        ? (Array.isArray(req.body.selected_product_ids) ? req.body.selected_product_ids : [req.body.selected_product_ids])
+        : [];
+      const note = req.body ? req.body.match_note : null;
+      const matchedBy = req.session && req.session.username ? req.session.username : null;
+
+      if (!Number.isFinite(transportPlanJobId)) {
+        const invalidQuery = new URLSearchParams({
+          start_date: startDate,
+          end_date: endDate,
+          error: 'Manual match failed: invalid transport plan job id.'
+        });
+        return res.redirect(`/productionOrders/coil-receipt?${invalidQuery.toString()}`);
+      }
+
+      const jobRows = await db.query(
+        `
+          SELECT
+            tpj.transport_plan_job_id,
+            sj.source_type
+          FROM transport_plan_job AS tpj
+          INNER JOIN scm_job AS sj
+            ON sj.scm_job_id = tpj.scm_job_id
+          WHERE tpj.transport_plan_job_id = ?
+          LIMIT 1
+        `,
+        [transportPlanJobId]
+      );
+
+      const job = sanitizeRow((jobRows && jobRows[0]) || {});
+      if (!job.transport_plan_job_id) {
+        const missingQuery = new URLSearchParams({
+          start_date: startDate,
+          end_date: endDate,
+          error: 'Manual match failed: transport job not found.'
+        });
+        return res.redirect(`/productionOrders/coil-receipt?${missingQuery.toString()}`);
+      }
+
+      if (String(job.source_type || '').trim().toUpperCase() !== 'COIL_PURCHASE') {
+        const sourceQuery = new URLSearchParams({
+          start_date: startDate,
+          end_date: endDate,
+          error: 'Manual match failed: source type is not COIL_PURCHASE.'
+        });
+        return res.redirect(`/productionOrders/coil-receipt?${sourceQuery.toString()}`);
+      }
+
+      const assignedRows = await db.query(
+        `
+          SELECT DISTINCT TRIM(COALESCE(sjd.product_id, '')) AS product_id
+          FROM transport_plan_job_detail AS tpjd
+          INNER JOIN scm_job_detail AS sjd
+            ON sjd.scm_job_detail_id = tpjd.scm_job_detail_id
+          WHERE tpjd.transport_plan_job_id = ?
+            AND TRIM(COALESCE(sjd.product_id, '')) <> ''
+        `,
+        [transportPlanJobId]
+      );
+
+      const assignedProducts = Array.from(new Set((assignedRows || []).map(sanitizeRow).map(row => String(row.product_id || '').trim()).filter(Boolean)));
+      if (!assignedProducts.length) {
+        const noItemsQuery = new URLSearchParams({
+          start_date: startDate,
+          end_date: endDate,
+          error: 'Manual match failed: no assigned product_id lines for this job.'
+        });
+        return res.redirect(`/productionOrders/coil-receipt?${noItemsQuery.toString()}`);
+      }
+
+      const selectedProducts = Array.from(new Set((selectedProductsRaw || []).map(value => String(value || '').trim()).filter(Boolean)));
+      const selectedAssigned = selectedProducts.filter(productId => assignedProducts.includes(productId));
+
+      const autoMatchedSet = await getCoilReceiptProductSet(startDate, endDate, assignedProducts);
+      const receiptSelectableProducts = assignedProducts.filter(productId => autoMatchedSet.has(productId));
+      const manualTargetProducts = selectedAssigned.filter(productId => receiptSelectableProducts.includes(productId));
+
+      try {
+        const conn = await db.getConnection();
+        try {
+          await conn.beginTransaction();
+
+          const existingRows = await conn.query(
+            'SELECT product_id FROM coil_receipt_match WHERE transport_plan_job_id = ?',
+            [transportPlanJobId]
+          );
+
+          const existingManualProducts = Array.from(new Set((existingRows || []).map(sanitizeRow).map(row => String(row.product_id || '').trim()).filter(Boolean)));
+
+          const toDelete = existingManualProducts.filter(productId => !manualTargetProducts.includes(productId));
+          if (toDelete.length) {
+            const deletePlaceholders = toDelete.map(() => '?').join(',');
+            await conn.query(
+              `
+                DELETE FROM coil_receipt_match
+                WHERE transport_plan_job_id = ?
+                  AND product_id IN (${deletePlaceholders})
+              `,
+              [transportPlanJobId, ...toDelete]
+            );
+          }
+
+          for (const productId of manualTargetProducts) {
+            await conn.query(
+              `
+                INSERT INTO coil_receipt_match
+                  (transport_plan_job_id, product_id, match_source, match_note, matched_by, matched_at)
+                VALUES (?, ?, 'MANUAL', ?, ?, NOW())
+                ON DUPLICATE KEY UPDATE
+                  match_note = VALUES(match_note),
+                  matched_by = VALUES(matched_by),
+                  matched_at = NOW()
+              `,
+              [transportPlanJobId, productId, note ? String(note).trim() : null, matchedBy]
+            );
+          }
+
+          await conn.commit();
+        } catch (error) {
+          await conn.rollback();
+          throw error;
+        } finally {
+          conn.release();
+        }
+      } catch (error) {
+        throw error;
+      }
+
+      const query = new URLSearchParams({
+        start_date: startDate,
+        end_date: endDate
+      });
+
+      query.set('notice', `Manual checkbox matches saved (${manualTargetProducts.length} checked from ${receiptSelectableProducts.length} receipt product(s) found in range).`);
+
+      res.redirect(`/productionOrders/coil-receipt?${query.toString()}`);
+    } catch (err) {
+      console.error('productionOrderController addManualCoilReceiptMatch error:', err);
+      res.status(500).send('Error saving manual coil receipt match');
     }
   }
 };
