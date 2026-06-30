@@ -49,7 +49,6 @@
         .checkbox-grid { display: flex; flex-direction: column; gap: 6px; max-width: 320px; }
         .checkbox-item { display: flex; align-items: center; gap: 6px; font-size: 13px; }
         .pill { display: inline-block; border-radius: 999px; font-size: 11px; padding: 1px 7px; }
-        .pill.auto { background: #dcfce7; color: #166534; }
         .pill.manual { background: #dbeafe; color: #1d4ed8; }
         .empty { text-align: center; padding: 28px 16px; color: var(--muted); }
     </style>
@@ -125,9 +124,7 @@
                         <th>SCM Job No</th>
                         <th>Item Product IDs</th>
                         <th>Receipt Product IDs (Found)</th>
-                        <th>Auto Match</th>
                         <th>Manual Match</th>
-                        <th>Total Match</th>
                         <th>Current Status</th>
                         <th>Effective Status</th>
                         <th>Manual Action</th>
@@ -136,54 +133,47 @@
                 <tbody>
                     <% if (matchRows.length) { %>
                         <% matchRows.forEach(function(row, index) { %>
-                            <% const autoMatched = Number((row.auto_matched_product_ids || []).length || 0); %>
                             <% const manualMatched = Number((row.manual_matched_product_ids || []).length || 0); %>
-                            <% const autoList = Array.isArray(row.auto_matched_product_ids) ? row.auto_matched_product_ids : []; %>
                             <% const manualList = Array.isArray(row.manual_matched_product_ids) ? row.manual_matched_product_ids : []; %>
-                            <% const matched = Number(row.receipt_match_count || 0); const total = Number(row.receipt_item_count || 0); const isMatched = total > 0 && matched === total; %>
+                            <% const receiptFoundList = Array.from(new Set((Array.isArray(row.receipt_options) ? row.receipt_options : []).map(option => String(option.product_id || '').trim()).filter(Boolean))); %>
+                            <% const total = Number(row.receipt_item_count || 0); %>
                             <tr>
                                 <td><%= index + 1 %></td>
                                 <td><%= row.plan_no || ('#' + row.transport_plan_id) %></td>
                                 <td><%= row.job_no || ('#' + row.scm_job_id) %></td>
                                 <td><%= (row.item_product_ids || []).length ? row.item_product_ids.join(', ') : '-' %></td>
-                                <td><%= autoList.length ? autoList.join(', ') : '-' %></td>
-                                <td><span class="<%= autoMatched > 0 ? 'match-ok' : 'match-warn' %>"><%= autoMatched %>/<%= total %></span></td>
+                                <td><%= receiptFoundList.length ? receiptFoundList.join(', ') : '-' %></td>
                                 <td><span class="<%= manualMatched > 0 ? 'match-ok' : 'match-warn' %>"><%= manualMatched %>/<%= total %></span></td>
-                                <td>
-                                    <span class="<%= isMatched ? 'match-ok' : 'match-warn' %>"><%= matched %>/<%= total %> matched</span>
-                                </td>
                                 <td><%= row.transport_job_status || 'PLANNED' %></td>
                                 <td><%= row.effective_status || row.transport_job_status || 'PLANNED' %></td>
                                 <td>
-                                    <% if ((autoList || []).length) { %>
+                                    <% if (Array.isArray(row.receipt_options) && row.receipt_options.length) { %>
                                         <form class="manual-form" method="POST" action="/productionOrders/coil-receipt/manual-match">
                                             <input type="hidden" name="start_date" value="<%= activeFilter.startDate || '' %>">
                                             <input type="hidden" name="end_date" value="<%= activeFilter.endDate || '' %>">
                                             <input type="hidden" name="transport_plan_job_id" value="<%= row.transport_plan_job_id %>">
                                             <div class="checkbox-grid">
-                                                <% (autoList || []).forEach(function(productId) { %>
-                                                    <% const isAuto = autoList.includes(productId); %>
-                                                    <% const isManual = manualList.includes(productId); %>
-                                                    <% const isChecked = isManual; %>
+                                                <% row.receipt_options.forEach(function(option) { %>
+                                                    <% const receiptRef = `${option.receipt_source}:${option.receipt_detail_id}`; %>
+                                                    <% const isManual = Array.isArray(row.manual_matched_refs) && row.manual_matched_refs.includes(receiptRef); %>
                                                     <label class="checkbox-item">
-                                                        <input type="checkbox" name="selected_product_ids" value="<%= productId %>" <%= isChecked ? 'checked' : '' %>>
-                                                        <span><%= productId %></span>
-                                                        <% if (isAuto) { %><span class="pill auto">auto</span><% } %>
+                                                        <input type="checkbox" name="selected_receipt_refs" value="<%= receiptRef %>" <%= isManual ? 'checked' : '' %>>
+                                                        <span><%= option.product_id %> (<%= option.receipt_source %> #<%= option.receipt_detail_id %>)</span>
                                                         <% if (isManual) { %><span class="pill manual">manual</span><% } %>
                                                     </label>
                                                 <% }) %>
                                             </div>
                                             <input type="text" name="match_note" placeholder="manual reason (optional)" maxlength="255">
-                                            <button type="submit" class="action-btn secondary">Save Checkbox Match</button>
+                                            <button type="submit" class="action-btn secondary">Save Receipt Match</button>
                                         </form>
                                     <% } else { %>
-                                        <span class="small">No receipt product_id found in selected date range.</span>
+                                        <span class="small">No receipt rows with po2.product_id found in selected date range.</span>
                                     <% } %>
                                 </td>
                             </tr>
                         <% }) %>
                     <% } else { %>
-                        <tr><td colspan="11" class="empty">No COIL_PURCHASE transport jobs found for this date range.</td></tr>
+                        <tr><td colspan="9" class="empty">No COIL_PURCHASE transport jobs found for this date range.</td></tr>
                     <% } %>
                 </tbody>
             </table>
