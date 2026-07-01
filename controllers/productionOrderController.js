@@ -1,4 +1,3 @@
-// controllers/productionOrderController.js
 const productionOrderModel = require('../models/productionOrderModel');
 const productLookupModel = require('../models/productLookupModel');
 const vendorLookupModel = require('../models/vendorLookupModel');
@@ -465,7 +464,6 @@ async function persistTransportPlan(reqBody, transportPlanId = null) {
 // It also fetches receipt rows and manual matches, then combines this information to determine 
 // which products have been matched via receipts or manually. The final output is an array of job objects 
 // containing details about the transport plan, job status, product IDs, receipt options, and matched products.
-
 // this function is called from buildCoilReceiptMatchSnapshot
 // coil receipt matches for transport plan jobs, which can be useful for reporting, auditing, or further processing within the application.
 
@@ -520,7 +518,10 @@ async function getReceiptRowsForDateRange(startDate, endDate, productIds = []) {
 
   return (rows || []).map(sanitizeRow);
 }
-
+// explain following function
+// This function retrieves manual coil receipt matches for a given set of transport plan job IDs. It normalizes the input IDs, constructs a SQL query to fetch relevant matches from the `coil_receipt_match` table, and returns the results as an array of sanitized objects. If the specified table does not exist, it gracefully handles the error by returning an empty array. This function is useful for identifying which transport plan jobs have been manually matched with coil receipts, aiding in tracking and managing delivery statuses.
+// it uses table coil_receipt_match to get manual matches for transport plan jobs. 
+// It is called from buildCoilReceiptMatchSnapshot
 async function getManualCoilReceiptMatches(transportPlanJobIds = []) {
   const normalizedIds = (transportPlanJobIds || [])
     .map(value => Number(value))
@@ -856,6 +857,143 @@ async function applyCoilReceiptStatusSync(startDate, endDate) {
     updatedCount,
     deliveredCount: deliveredJobIds.length
   };
+}
+
+function getCoilMovementRange(query = {}) {
+  const endDate = normalizeDateOnlyInput(query.end_date) || getRelativeDateString(0);
+  const defaultStart = getRelativeDateString(-6);
+  const startDate = normalizeDateOnlyInput(query.start_date) || defaultStart;
+
+  if (startDate <= endDate) {
+    return { startDate, endDate };
+  }
+
+  return { startDate: endDate, endDate: startDate };
+}
+
+async function getCoilMovementHistoryByPo2(startDate, endDate) {
+  const rows = await db.query(
+    `
+      SELECT
+        po2.po2_id,
+        po2.OurRef,
+        po2.product_id,
+        po2.Date AS po2_date,
+        movement_rows.source_site,
+        movement_rows.source_table,
+        movement_rows.coil_move_detail_id,
+        movement_rows.name_id,
+        movement_rows.invoice_num,
+        movement_rows.deliver AS movement_date
+      FROM po2
+      LEFT JOIN (
+        SELECT
+          'HQ' AS source_site,
+          'coil_move_detail' AS source_table,
+          coil_move_detail_id,
+          po2_id,
+          name_id,
+          invoice_num,
+          deliver
+        FROM coil_move_detail
+
+        UNION ALL
+
+        SELECT
+          'FACTORY' AS source_site,
+          'coil_move_detail_f' AS source_table,
+          coil_move_detail_id,
+          po2_id,
+          name_id,
+          invoice_num,
+          deliver
+        FROM coil_move_detail_f
+      ) AS movement_rows
+        ON movement_rows.po2_id = po2.po2_id
+      WHERE po2.Date >= ?
+        AND po2.Date < DATE_ADD(?, INTERVAL 1 DAY)
+      ORDER BY po2.po2_id ASC, movement_rows.deliver ASC, movement_rows.coil_move_detail_id ASC
+    `,
+    [startDate, endDate]
+  );
+
+  const grouped = new Map();
+  (rows || []).map(sanitizeRow).forEach(row => {
+    const po2Key = String(row.po2_id || '');
+    if (!po2Key) return;
+
+    if (!grouped.has(po2Key)) {
+      grouped.set(po2Key, {
+        po2_id: row.po2_id,
+        ourRef: row.OurRef || '',
+        product_id: row.product_id || '',
+        po2_date: row.po2_date || null,
+        movement_history: []
+      });
+    }
+
+    if (row.coil_move_detail_id) {
+      grouped.get(po2Key).movement_history.push({
+        source_site: row.source_site,
+        source_table: row.source_table,
+        coil_move_detail_id: row.coil_move_detail_id,
+        name_id: row.name_id,
+        invoice_num: row.invoice_num,
+        movement_date: row.movement_date
+      });
+    }
+  });
+
+  return Array.from(grouped.values());
+}
+
+async function getCoilMovementsInDateRange(startDate, endDate) {
+  const rows = await db.query(
+    `
+      SELECT
+        movement_rows.source_site,
+        movement_rows.source_table,
+        movement_rows.coil_move_detail_id,
+        movement_rows.po2_id,
+        po2.OurRef,
+        po2.product_id,
+        movement_rows.name_id,
+        movement_rows.invoice_num,
+        movement_rows.deliver AS movement_date,
+        po2.Date AS po2_date
+      FROM (
+        SELECT
+          'HQ' AS source_site,
+          'coil_move_detail' AS source_table,
+          coil_move_detail_id,
+          po2_id,
+          name_id,
+          invoice_num,
+          deliver
+        FROM coil_move_detail
+
+        UNION ALL
+
+        SELECT
+          'FACTORY' AS source_site,
+          'coil_move_detail_f' AS source_table,
+          coil_move_detail_id,
+          po2_id,
+          name_id,
+          invoice_num,
+          deliver
+        FROM coil_move_detail_f
+      ) AS movement_rows
+      INNER JOIN po2
+        ON po2.po2_id = movement_rows.po2_id
+      WHERE movement_rows.deliver >= ?
+        AND movement_rows.deliver < DATE_ADD(?, INTERVAL 1 DAY)
+      ORDER BY movement_rows.deliver ASC, movement_rows.coil_move_detail_id ASC
+    `,
+    [startDate, endDate]
+  );
+
+  return (rows || []).map(sanitizeRow);
 }
 
 module.exports = {
@@ -1754,6 +1892,24 @@ module.exports = {
     } catch (err) {
       console.error('productionOrderController showCoilReceiptForm error:', err);
       res.status(500).send('Error loading coil receipt match form');
+    }
+  },
+
+  showCoilMovementHistory: async (req, res) => {
+    try {
+      const filter = getCoilMovementRange(req.query || {});
+      const historyByPo2 = await getCoilMovementHistoryByPo2(filter.startDate, filter.endDate);
+      const movementsInRange = await getCoilMovementsInDateRange(filter.startDate, filter.endDate);
+
+      res.render('productionOrder/coilMovementHistory', {
+        filter,
+        historyByPo2,
+        movementsInRange,
+        pageTitle: 'SCM Coil Movement History'
+      });
+    } catch (err) {
+      console.error('productionOrderController showCoilMovementHistory error:', err);
+      res.status(500).send('Error loading coil movement history');
     }
   },
 

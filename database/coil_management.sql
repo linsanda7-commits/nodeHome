@@ -151,3 +151,12 @@ CREATE TABLE `coil_receipt_match` (
   KEY `idx_crm_matched_at` (`matched_at`),
   CONSTRAINT `fk_crm_transport_plan_job` FOREIGN KEY (`transport_plan_job_id`) REFERENCES `transport_plan_job` (`transport_plan_job_id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE `coil_status_cache` (
+  `po2_id` int(11) NOT NULL,
+  `used_status` varchar(45) DEFAULT NULL,
+  `used_at` datetime DEFAULT NULL,
+  `last_location` varchar(45) DEFAULT NULL,
+  UNIQUE KEY `po2_id_UNIQUE` (`po2_id`),
+  CONSTRAINT `csc_po2_id_po2_fk` FOREIGN KEY (`po2_id`) REFERENCES `po2` (`po2_id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 COLLATE=utf8mb3_general_ci;

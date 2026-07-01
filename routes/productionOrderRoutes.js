@@ -10,6 +10,7 @@ router.get('/transport-plan', productionOrderController.displayTransportPlans);
 router.get('/transport-plan/form', productionOrderController.showTransportPlanForm);
 router.post('/transport-plan/form', productionOrderController.saveTransportPlan);
 router.get('/coil-receipt', productionOrderController.showCoilReceiptForm);
+router.get('/coil-movements', productionOrderController.showCoilMovementHistory);
 router.post('/coil-receipt/sync', productionOrderController.syncCoilReceiptMatches);
 router.post('/coil-receipt/manual-match', productionOrderController.addManualCoilReceiptMatch);
 router.get('/transport-plan/:transportPlanId/edit', productionOrderController.showEditTransportPlanForm);
