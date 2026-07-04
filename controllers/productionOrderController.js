@@ -75,6 +75,47 @@ function mergeTransportPlanJobs(activeJobs, linkedJobs) {
   return Array.from(merged.values());
 }
 
+async function getVehicleOptions() {
+  try {
+    const rows = await db.query(`
+      SELECT
+        vehicle_id,
+        plate_number
+      FROM vehicle_master
+      ORDER BY vehicle_id ASC
+      LIMIT 1000
+    `);
+
+    return (rows || []).map(sanitizeRow);
+  } catch (err) {
+    if (err && (err.code === 'ER_NO_SUCH_TABLE' || err.errno === 1146)) {
+      return [];
+    }
+    throw err;
+  }
+}
+
+async function getVehicleOperatorOptions() {
+  try {
+    const rows = await db.query(`
+      SELECT
+        driver_id,
+        name,
+        license_number
+      FROM vehicle_operator
+      ORDER BY driver_id ASC
+      LIMIT 1000
+    `);
+
+    return (rows || []).map(sanitizeRow);
+  } catch (err) {
+    if (err && (err.code === 'ER_NO_SUCH_TABLE' || err.errno === 1146)) {
+      return [];
+    }
+    throw err;
+  }
+}
+
 async function getTransportPlanById(transportPlanId) {
   const rows = await db.query(
     `
@@ -1591,6 +1632,8 @@ module.exports = {
       const vendorOptions = await vendorLookupModel.getVendorPartnerOptions('', { limit: 1000 });
       const scmJobs = await getTransportPlanJobOptions();
       const scmJobDetailsByJob = await getTransportPlanJobDetailLookup(scmJobs);
+      const vehicleOptions = await getVehicleOptions();
+      const operatorOptions = await getVehicleOperatorOptions();
 
       res.render('productionOrder/transportPlanForm', {
         statuses,
@@ -1600,6 +1643,8 @@ module.exports = {
         scmJobs,
         scmJobDetailsByJob,
         vendorOptions,
+        vehicleOptions,
+        operatorOptions,
         formAction: '/productionOrders/transport-plan/form',
         submitLabel: 'Save Transport Plan',
         pageTitle: 'Transport Plan Form',
@@ -1638,6 +1683,8 @@ module.exports = {
       const scmJobs = await getTransportPlanJobOptions(enrichedPlanJobs);
       const scmJobDetailsByJob = await getTransportPlanJobDetailLookup(scmJobs, transportPlanId);
       const vendorOptions = await vendorLookupModel.getVendorPartnerOptions('', { limit: 1000 });
+      const vehicleOptions = await getVehicleOptions();
+      const operatorOptions = await getVehicleOperatorOptions();
       const startVendor = vendorOptions.find(vendor => String(vendor.vendor1_id) === String(editingPlan.start_location || '')) || null;
       const endVendor = vendorOptions.find(vendor => String(vendor.vendor1_id) === String(editingPlan.end_location || '')) || null;
 
@@ -1649,6 +1696,8 @@ module.exports = {
         scmJobs,
         scmJobDetailsByJob,
         vendorOptions,
+        vehicleOptions,
+        operatorOptions,
         formAction: `/productionOrders/transport-plan/${transportPlanId}/edit`,
         submitLabel: 'Update Transport Plan',
         pageTitle: `Edit Transport Plan ${editingPlan.plan_no || transportPlanId}`,

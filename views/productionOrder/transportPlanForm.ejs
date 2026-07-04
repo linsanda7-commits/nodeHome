@@ -1,3 +1,4 @@
+<%#transportPlanForm.ejs%>
 <!DOCTYPE html>
 <html>
 <head>
@@ -12,6 +13,8 @@
             --line: #d7dde5;
             --primary: #0f766e;
             --danger: #b91c1c;
+            --selected-input-bg: #e8f4ff;
+            --selected-input-border: #8ab8ee;
         }
 
         * { box-sizing: border-box; }
@@ -52,6 +55,10 @@
         input, select, textarea {
             width: 100%; border: 1px solid #cfd6de; border-radius: 10px;
             padding: 10px 12px; font-size: 14px; background: #fff; color: var(--text);
+        }
+        input.partner-selected {
+            background: var(--selected-input-bg);
+            border-color: var(--selected-input-border);
         }
         textarea { min-height: 80px; resize: vertical; }
 
@@ -97,6 +104,8 @@
     const scmJobDetailsLookup = typeof scmJobDetailsByJob !== 'undefined' && scmJobDetailsByJob ? scmJobDetailsByJob : {};
     const currentPlan = typeof editingPlan !== 'undefined' && editingPlan ? editingPlan : {};
     const initialJobRows = Array.isArray(planJobs) && planJobs.length ? planJobs : [{}];
+    const vehicleList = typeof vehicleOptions !== 'undefined' && Array.isArray(vehicleOptions) ? vehicleOptions : [];
+    const operatorList = typeof operatorOptions !== 'undefined' && Array.isArray(operatorOptions) ? operatorOptions : [];
     const startLocationPartnerIdValue = typeof selectedStartLocationPartnerId !== 'undefined' ? selectedStartLocationPartnerId : '';
     const endLocationPartnerIdValue = typeof selectedEndLocationPartnerId !== 'undefined' ? selectedEndLocationPartnerId : '';
     const transportPlanFormAction = typeof formAction !== 'undefined' && formAction ? formAction : '/productionOrders/transport-plan/form';
@@ -135,11 +144,25 @@
                 </div>
                 <div class="field">
                     <label for="truck_id">Vehicle ID</label>
-                    <input type="number" id="truck_id" name="truck_id" min="0" required value="<%= currentPlan.truck_id || '' %>">
+                    <select id="truck_id" name="truck_id" required>
+                        <option value="">Select vehicle ID</option>
+                        <% vehicleList.forEach(function(vehicle) { %>
+                            <option value="<%= vehicle.vehicle_id %>" <%= String(currentPlan.truck_id || '') === String(vehicle.vehicle_id) ? 'selected' : '' %>>
+                                <%= vehicle.vehicle_id %><%= vehicle.plate_number ? (' - ' + vehicle.plate_number) : '' %>
+                            </option>
+                        <% }); %>
+                    </select>
                 </div>
                 <div class="field">
-                    <label for="driver_id">Operator ID</label>
-                    <input type="number" id="driver_id" name="driver_id" min="0" required value="<%= currentPlan.driver_id || '' %>">
+                    <label for="operator_id">Operator ID</label>
+                    <select id="operator_id" name="driver_id" required>
+                        <option value="">Select operator ID</option>
+                        <% operatorList.forEach(function(operator) { %>
+                            <option value="<%= operator.driver_id %>" <%= String(currentPlan.driver_id || '') === String(operator.driver_id) ? 'selected' : '' %>>
+                                <%= operator.driver_id %><%= operator.name ? (' - ' + operator.name) : '' %><%= operator.license_number ? (' (' + operator.license_number + ')') : '' %>
+                            </option>
+                        <% }); %>
+                    </select>
                 </div>
                 <div class="field">
                     <label for="plan_date">Plan Date</label>
@@ -278,11 +301,17 @@
         if (entry) {
             hiddenInput.value = entry.vendor1_id;
             hint.textContent = entry.label;
+            if (prefix === 'start') {
+                partnerInput.classList.add('partner-selected');
+            }
             return;
         }
 
         hiddenInput.value = '';
         hint.textContent = partnerInput.value ? 'Choose a valid partner_id from the list.' : 'Select a partner_id to populate vendor1_id.';
+        if (prefix === 'start') {
+            partnerInput.classList.remove('partner-selected');
+        }
     }
 
     document.getElementById('start_location_partner_id').addEventListener('input', function() {

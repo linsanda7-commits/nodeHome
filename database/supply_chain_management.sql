@@ -99,3 +99,20 @@ CREATE TABLE `transport_plan_job_detail` (
   CONSTRAINT `transport_plan_job_detail_ibfk_1` FOREIGN KEY (`transport_plan_job_id`) REFERENCES `transport_plan_job` (`transport_plan_job_id`) ON DELETE CASCADE,
   CONSTRAINT `transport_plan_job_detail_ibfk_2` FOREIGN KEY (`scm_job_detail_id`) REFERENCES `scm_job_detail` (`scm_job_detail_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE vehicle_master (
+    vehicle_id INT AUTO_INCREMENT PRIMARY KEY,
+
+    plate_number VARCHAR(20) NOT NULL, -- license plate
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+CREATE TABLE `vehicle_operator` (
+  `driver_id` int(11) NOT NULL AUTO_INCREMENT,
+  `name` varchar(100) NOT NULL,
+  `license_number` varchar(50) DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`driver_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
