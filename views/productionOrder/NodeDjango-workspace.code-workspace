@@ -1,0 +1,18 @@
+{
+	"folders": [
+		{
+			"path": "../.."
+		},
+		{
+			"path": "../../../django2"
+		}
+	],
+	"settings": {
+		"files.associations": {
+			"*.ejs": "html"
+		},
+		"emmet.includeLanguages": {
+			"ejs": "html"
+		}
+	}
+}
