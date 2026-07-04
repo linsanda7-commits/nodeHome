@@ -6,7 +6,7 @@
     <title><%= pageTitle || 'SCM Coil Movement History' %></title>
     <style>
         :root {
-            --bg: #f4f6f8;
+            --bg: #22c4ec;
             --panel: #ffffff;
             --text: #1f2937;
             --muted: #6b7280;
@@ -20,6 +20,8 @@
         .shell { max-width: 1460px; margin: 0 auto; }
         .nav { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
         .nav button { border: 0; border-radius: 10px; padding: 10px 14px; cursor: pointer; background: #374151; color: #fff; }
+        .nav button.primary { background: var(--primary); }
+        .nav button.secondary { background: #374151; }
         .hero { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 18px; }
         .hero h1 { margin: 0; font-size: 30px; }
         .hero p { margin: 6px 0 0; color: var(--muted); }
@@ -40,7 +42,7 @@
         .small { color: var(--muted); font-size: 13px; margin-top: 4px; }
         .table-wrap { overflow-x: auto; }
         table { width: 100%; border-collapse: collapse; min-width: 1100px; }
-        th, td { border-bottom: 1px solid var(--line); padding: 12px 10px; text-align: left; vertical-align: top; font-size: 14px; }
+        th, td { border-bottom: 1px solid var(--line); padding: 12px 10px; text-align: left; vertical-align: top; font-size: 18px; }
         th { background: #f9fafb; color: #374151; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; }
         .history-list { margin: 0; padding-left: 18px; }
         .history-list li { margin: 4px 0; }
@@ -74,11 +76,11 @@
 <div class="shell">
     <div class="nav">
         <button onclick="location.href='/menu'">Home</button>
-        <button onclick="location.href='/productionOrders'">Production Orders</button>
         <button onclick="location.href='/productionOrders/scm'">SCM Jobs</button>
+        <button onclick="location.href='/productionOrders'">Production Orders</button>
         <button onclick="location.href='/productionOrders/transport-plan'">Transport Plans</button>
         <button onclick="location.href='/productionOrders/coil-receipt'">Coil Receipts</button>
-        <button onclick="location.href='/productionOrders/coil-movements'">Coil Movements</button>
+        <button class="primary" onclick="location.href='/productionOrders/coil-movements'">Coil Movements</button>
     </div>
 
     <div class="hero">

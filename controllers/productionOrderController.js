@@ -1296,7 +1296,7 @@ module.exports = {
         );
         const markedCompletedAt = markedRows && markedRows.length ? sanitizeRow(markedRows[0]).marked_completed_at : null;
 
-        const marker = `AUTO_PO_DETAIL_COMPLETE:${detailId}`;
+        const marker = `DETAIL_COMPLETE:${detailId}`;
 
         const existingJobs = await conn.query(
           `

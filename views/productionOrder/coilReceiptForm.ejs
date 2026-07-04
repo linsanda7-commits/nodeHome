@@ -6,7 +6,7 @@
     <title>Coil Receipt Form</title>
     <style>
         :root {
-            --bg: #f4f6f8;
+            --bg: #22c4ec;
             --panel: #ffffff;
             --text: #1f2937;
             --muted: #6b7280;
@@ -20,6 +20,8 @@
         .shell { max-width: 1380px; margin: 0 auto; }
         .nav { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
         .nav button { border: 0; border-radius: 10px; padding: 10px 14px; cursor: pointer; background: #374151; color: #fff; }
+        .nav button.primary { background: var(--primary); }
+        .nav button.secondary { background: #374151; }
         .hero { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 18px; }
         .hero h1 { margin: 0; font-size: 30px; }
         .hero p { margin: 6px 0 0; color: var(--muted); }
@@ -65,10 +67,11 @@
 <div class="shell">
     <div class="nav">
         <button onclick="location.href='/menu'">Home</button>
-        <button onclick="location.href='/productionOrders'">Back To Production Orders</button>
-        <button onclick="location.href='/productionOrders/transport-plan'">Transport Plans</button>
-        <button onclick="location.href='/productionOrders/coil-receipt'">View Coil Receipts</button>
-        <button onclick="location.href='/productionOrders/coil-movements'">Coil Movements</button>
+        <button class="secondary" onclick="location.href='/productionOrders/scm'">SCM Jobs</button>
+        <button class="secondary" onclick="location.href='/productionOrders'">Production Orders</button>
+        <button class="secondary" onclick="location.href='/productionOrders/transport-plan'">Transport Plans</button>
+        <button class="primary" onclick="location.href='/productionOrders/coil-receipt'">View Coil Receipts</button>
+        <button class="secondary" onclick="location.href='/productionOrders/coil-movements'">Coil Movements</button>
     </div>
     <div class="hero">
         <div>
