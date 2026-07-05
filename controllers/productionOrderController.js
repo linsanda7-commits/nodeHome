@@ -951,6 +951,7 @@ async function applyCoilReceiptStatusSync(startDate, endDate) {
   ));
 
   let updatedCount = 0;
+  let updatedDetailCount = 0;
   let updatedScmCount = 0;
   let updatedPlanCount = 0;
   if (deliveredJobIds.length) {
@@ -968,24 +969,98 @@ async function applyCoilReceiptStatusSync(startDate, endDate) {
     updatedCount = Number((result && (result.affectedRows || result.affected_rows)) || 0);
   }
 
+  if (deliveredJobIds.length) {
+    const placeholders = deliveredJobIds.map(() => '?').join(',');
+    const detailTotals = await db.query(
+      `
+        SELECT
+          tpjd.scm_job_detail_id,
+          SUM(COALESCE(tpjd.qty_assigned, 0)) AS qty_received
+        FROM transport_plan_job_detail AS tpjd
+        INNER JOIN transport_plan_job AS tpj
+          ON tpj.transport_plan_job_id = tpjd.transport_plan_job_id
+        INNER JOIN transport_plan AS tp
+          ON tp.transport_plan_id = tpj.transport_plan_id
+        WHERE tpj.transport_plan_job_id IN (${placeholders})
+          AND COALESCE(tp.status, '') <> 'CANCELLED'
+          AND COALESCE(tpj.status, '') = 'DELIVERED'
+        GROUP BY tpjd.scm_job_detail_id
+      `,
+      deliveredJobIds
+    );
+
+    for (const row of (detailTotals || []).map(sanitizeRow)) {
+      const scmJobDetailId = Number(row.scm_job_detail_id);
+      const qtyReceived = Number(row.qty_received || 0);
+      if (!Number.isFinite(scmJobDetailId) || !Number.isFinite(qtyReceived) || qtyReceived <= 0) continue;
+
+      const result = await db.query(
+        `
+          UPDATE scm_job_detail
+          SET qty_completed = LEAST(
+            COALESCE(qty_required, 0),
+            GREATEST(COALESCE(qty_completed, 0), ?)
+          )
+          WHERE scm_job_detail_id = ?
+        `,
+        [qtyReceived, scmJobDetailId]
+      );
+
+      updatedDetailCount += Number((result && (result.affectedRows || result.affected_rows)) || 0);
+    }
+  }
+
   if (deliveredScmJobIds.length) {
     const placeholders = deliveredScmJobIds.map(() => '?').join(',');
-    const result = await db.query(
+    const jobSummaryRows = await db.query(
       `
-        UPDATE scm_job
-        SET status = 'COMPLETED',
-            completion_percent = 100,
-            completed_at = COALESCE(completed_at, NOW())
-        WHERE scm_job_id IN (${placeholders})
-          AND (
-            COALESCE(status, '') <> 'COMPLETED'
-            OR COALESCE(completion_percent, 0) < 100
-          )
+        SELECT
+          sj.scm_job_id,
+          COALESCE(SUM(COALESCE(sjd.qty_required, 0)), 0) AS qty_required_total,
+          COALESCE(SUM(COALESCE(sjd.qty_completed, 0)), 0) AS qty_completed_total
+        FROM scm_job AS sj
+        LEFT JOIN scm_job_detail AS sjd
+          ON sjd.scm_job_id = sj.scm_job_id
+        WHERE sj.scm_job_id IN (${placeholders})
+        GROUP BY sj.scm_job_id
       `,
       deliveredScmJobIds
     );
 
-    updatedScmCount = Number((result && (result.affectedRows || result.affected_rows)) || 0);
+    for (const row of (jobSummaryRows || []).map(sanitizeRow)) {
+      const scmJobId = Number(row.scm_job_id);
+      const qtyRequiredTotal = Number(row.qty_required_total || 0);
+      const qtyCompletedTotal = Number(row.qty_completed_total || 0);
+      if (!Number.isFinite(scmJobId)) continue;
+
+      const completionPercent = qtyRequiredTotal > 0
+        ? Math.min(100, Number(((qtyCompletedTotal / qtyRequiredTotal) * 100).toFixed(2)))
+        : 0;
+
+      let nextStatus = 'OPEN';
+      if (qtyRequiredTotal > 0 && qtyCompletedTotal >= qtyRequiredTotal) {
+        nextStatus = 'COMPLETED';
+      } else if (qtyCompletedTotal > 0) {
+        nextStatus = 'PARTIAL';
+      }
+
+      const result = await db.query(
+        `
+          UPDATE scm_job
+          SET completion_percent = ?,
+              status = ?,
+              completed_at = CASE
+                WHEN ? = 'COMPLETED' THEN COALESCE(completed_at, NOW())
+                ELSE NULL
+              END
+          WHERE scm_job_id = ?
+            AND COALESCE(status, '') <> 'CANCELLED'
+        `,
+        [completionPercent, nextStatus, nextStatus, scmJobId]
+      );
+
+      updatedScmCount += Number((result && (result.affectedRows || result.affected_rows)) || 0);
+    }
   }
 
   if (snapshotTransportPlanIds.length) {
@@ -1031,6 +1106,7 @@ async function applyCoilReceiptStatusSync(startDate, endDate) {
   return {
     ...snapshot,
     updatedCount,
+    updatedDetailCount,
     updatedScmCount,
     updatedPlanCount,
     deliveredCount: deliveredJobIds.length
@@ -2132,7 +2208,7 @@ module.exports = {
       const query = new URLSearchParams({
         start_date: startDate,
         end_date: endDate,
-        notice: `Delivered sync completed. Updated ${String(syncResult.updatedCount || 0)} transport-job row(s), ${String(syncResult.updatedScmCount || 0)} SCM row(s), and ${String(syncResult.updatedPlanCount || 0)} transport-plan row(s).`,
+        notice: `Delivered sync completed. Updated ${String(syncResult.updatedCount || 0)} transport-job row(s), ${String(syncResult.updatedDetailCount || 0)} SCM detail row(s), ${String(syncResult.updatedScmCount || 0)} SCM job row(s), and ${String(syncResult.updatedPlanCount || 0)} transport-plan row(s).`,
         updated_count: String(syncResult.updatedCount || 0),
         delivered_count: String(syncResult.deliveredCount || 0)
       });
@@ -2250,7 +2326,7 @@ module.exports = {
         end_date: endDate
       });
 
-      query.set('notice', `Manual receipt matches saved (${selectedReceiptRefsRaw.length} row(s) selected). Status sync updated ${String(syncResult.updatedCount || 0)} transport-job row(s), ${String(syncResult.updatedScmCount || 0)} SCM row(s), and ${String(syncResult.updatedPlanCount || 0)} transport-plan row(s).`);
+      query.set('notice', `Manual receipt matches saved (${selectedReceiptRefsRaw.length} row(s) selected). Status sync updated ${String(syncResult.updatedCount || 0)} transport-job row(s), ${String(syncResult.updatedDetailCount || 0)} SCM detail row(s), ${String(syncResult.updatedScmCount || 0)} SCM job row(s), and ${String(syncResult.updatedPlanCount || 0)} transport-plan row(s).`);
       query.set('updated_count', String(syncResult.updatedCount || 0));
       query.set('delivered_count', String(syncResult.deliveredCount || 0));
 

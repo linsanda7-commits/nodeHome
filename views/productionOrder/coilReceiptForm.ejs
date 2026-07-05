@@ -110,7 +110,7 @@
             <input type="hidden" name="start_date" value="<%= activeFilter.startDate || '' %>">
             <input type="hidden" name="end_date" value="<%= activeFilter.endDate || '' %>">
             <button type="submit" class="action-btn primary">Apply Delivered Status</button>
-            <div class="small">This updates transport plan job status to DELIVERED and SCM job status to COMPLETED for fully matched jobs.</div>
+            <div class="small">This updates transport plan job status to DELIVERED, then updates SCM detail qty_completed and recalculates SCM job completion/status; completed plans are set to COMPLETED.</div>
         </form>
 
         <div class="summary">
