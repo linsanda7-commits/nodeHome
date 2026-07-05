@@ -8,6 +8,7 @@ async function getAllOrders() {
       po.production_order_id AS id,
       po.production_no,
       po.factory_id,
+      factory_vendor.partner_id AS factory_partner_id,
       po.planned_start_date AS production_date,
       po.status,
       po.completed_detail_count,
@@ -16,9 +17,11 @@ async function getAllOrders() {
       GROUP_CONCAT(DISTINCT pod.product_id ORDER BY pod.product_id SEPARATOR ', ') AS product_ids,
       COALESCE(SUM(pod.qty_ordered), 0) AS total_qty
     FROM production_order AS po
+    LEFT JOIN vendor1 AS factory_vendor
+      ON CAST(factory_vendor.vendor1_id AS CHAR) = CAST(po.factory_id AS CHAR)
     LEFT JOIN production_order_detail AS pod
       ON po.production_order_id = pod.production_order_id
-    GROUP BY po.production_order_id, po.production_no, po.factory_id, po.planned_start_date, po.status, po.completed_detail_count, po.total_detail_count, po.remark
+    GROUP BY po.production_order_id, po.production_no, po.factory_id, factory_vendor.partner_id, po.planned_start_date, po.status, po.completed_detail_count, po.total_detail_count, po.remark
     ORDER BY po.production_order_id DESC
   `;
   return await db.query(sql);

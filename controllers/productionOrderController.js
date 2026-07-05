@@ -47,7 +47,7 @@ function addDays(date, days) {
 
 function getTransportPlanRange(query = {}) {
   const today = new Date();
-  let startDate = formatDateInput(query.start_date) || formatDateInput(today);
+  let startDate = formatDateInput(query.start_date) || formatDateInput(addDays(today, -2));
   let endDate = formatDateInput(query.end_date) || formatDateInput(addDays(today, 3));
 
   if (startDate && endDate && startDate > endDate) {
@@ -690,6 +690,7 @@ async function addManualCoilReceiptMatch(transportPlanJobId, selectedReceiptRefs
         SELECT
           'coil_move_detail' AS receipt_source,
           coil_move_detail_id AS receipt_detail_id,
+          TRIM(COALESCE(coil_move_detail.invoice_num, '')) AS reference_no,
           TRIM(COALESCE(po2.product_id, '')) AS product_id
         FROM coil_move_detail
         INNER JOIN po2
@@ -710,6 +711,7 @@ async function addManualCoilReceiptMatch(transportPlanJobId, selectedReceiptRefs
         SELECT
           'coil_move_detail_f' AS receipt_source,
           coil_move_detail_id AS receipt_detail_id,
+          TRIM(COALESCE(coil_move_detail_f.invoice_num, '')) AS reference_no,
           TRIM(COALESCE(po2.product_id, '')) AS product_id
         FROM coil_move_detail_f
         INNER JOIN po2
@@ -726,6 +728,12 @@ async function addManualCoilReceiptMatch(transportPlanJobId, selectedReceiptRefs
   const validReceiptRows = receiptDetails.filter(row => assignedProducts.includes(String(row.product_id || '').trim()));
   const validRefs = new Set(validReceiptRows.map(row => `${row.receipt_source}:${row.receipt_detail_id}`));
   const selectedValidRows = receiptDetails.filter(row => validRefs.has(`${row.receipt_source}:${row.receipt_detail_id}`));
+  const selectedRowByRef = new Map(
+    selectedValidRows.map(row => [
+      `${row.receipt_source}:${row.receipt_detail_id}`,
+      row
+    ])
+  );
 
   const note = options.note ? String(options.note).trim() : null;
   const matchedBy = options.matchedBy ? String(options.matchedBy).trim() : null;
@@ -733,6 +741,45 @@ async function addManualCoilReceiptMatch(transportPlanJobId, selectedReceiptRefs
   const conn = await db.getConnection();
   try {
     await conn.beginTransaction();
+
+    if (selectedValidRows.length) {
+      const duplicateWhere = selectedValidRows.map(() => '(receipt_source = ? AND receipt_detail_id = ?)').join(' OR ');
+      const duplicateParams = selectedValidRows.flatMap(row => [row.receipt_source, Number(row.receipt_detail_id)]);
+      const existingRows = await conn.query(
+        `
+          SELECT
+            transport_plan_job_id,
+            receipt_source,
+            receipt_detail_id
+          FROM coil_receipt_match
+          WHERE ${duplicateWhere}
+          FOR UPDATE
+        `,
+        duplicateParams
+      );
+
+      const blockingDuplicates = (existingRows || [])
+        .map(sanitizeRow)
+        .filter(row => Number(row.transport_plan_job_id) !== normalizedJobId)
+        .map(row => {
+          const refKey = `${row.receipt_source}:${row.receipt_detail_id}`;
+          const selected = selectedRowByRef.get(refKey) || {};
+          return {
+            receipt_source: row.receipt_source,
+            receipt_detail_id: row.receipt_detail_id,
+            reference_no: selected.reference_no || ''
+          };
+        });
+
+      if (blockingDuplicates.length) {
+        await conn.rollback();
+        return {
+          inserted: false,
+          reason: 'duplicate-receipt-detail',
+          duplicates: blockingDuplicates
+        };
+      }
+    }
 
     await conn.query(
       `
@@ -748,13 +795,6 @@ async function addManualCoilReceiptMatch(transportPlanJobId, selectedReceiptRefs
           INSERT INTO coil_receipt_match
             (transport_plan_job_id, receipt_source, receipt_detail_id, product_id, match_source, match_note, matched_by, matched_at)
           VALUES (?, ?, ?, ?, 'MANUAL', ?, ?, NOW())
-          ON DUPLICATE KEY UPDATE
-            transport_plan_job_id = VALUES(transport_plan_job_id),
-            product_id = VALUES(product_id),
-            match_source = VALUES(match_source),
-            match_note = VALUES(match_note),
-            matched_by = VALUES(matched_by),
-            matched_at = NOW()
         `,
         [normalizedJobId, receiptRow.receipt_source, receiptRow.receipt_detail_id, receiptRow.product_id, note, matchedBy]
       );
@@ -764,6 +804,13 @@ async function addManualCoilReceiptMatch(transportPlanJobId, selectedReceiptRefs
     return { inserted: true, reason: 'ok' };
   } catch (err) {
     await conn.rollback();
+    if (err && (err.code === 'ER_DUP_ENTRY' || err.errno === 1062)) {
+      return {
+        inserted: false,
+        reason: 'duplicate-receipt-detail',
+        duplicates: []
+      };
+    }
     throw err;
   } finally {
     conn.release();
@@ -897,9 +944,15 @@ async function applyCoilReceiptStatusSync(startDate, endDate) {
 
   const deliveredJobIds = Array.from(new Set(deliveredJobs.map(job => job.transport_plan_job_id)));
   const deliveredScmJobIds = Array.from(new Set(deliveredJobs.map(job => job.scm_job_id).filter(Number.isFinite)));
+  const snapshotTransportPlanIds = Array.from(new Set(
+    snapshot.jobs
+      .map(job => Number(job.transport_plan_id))
+      .filter(Number.isFinite)
+  ));
 
   let updatedCount = 0;
   let updatedScmCount = 0;
+  let updatedPlanCount = 0;
   if (deliveredJobIds.length) {
     const placeholders = deliveredJobIds.map(() => '?').join(',');
     const result = await db.query(
@@ -921,9 +974,13 @@ async function applyCoilReceiptStatusSync(startDate, endDate) {
       `
         UPDATE scm_job
         SET status = 'COMPLETED',
+            completion_percent = 100,
             completed_at = COALESCE(completed_at, NOW())
         WHERE scm_job_id IN (${placeholders})
-          AND COALESCE(status, '') <> 'COMPLETED'
+          AND (
+            COALESCE(status, '') <> 'COMPLETED'
+            OR COALESCE(completion_percent, 0) < 100
+          )
       `,
       deliveredScmJobIds
     );
@@ -931,10 +988,51 @@ async function applyCoilReceiptStatusSync(startDate, endDate) {
     updatedScmCount = Number((result && (result.affectedRows || result.affected_rows)) || 0);
   }
 
+  if (snapshotTransportPlanIds.length) {
+    const placeholders = snapshotTransportPlanIds.map(() => '?').join(',');
+    const planSummaryRows = await db.query(
+      `
+        SELECT
+          tp.transport_plan_id,
+          COUNT(tpj.transport_plan_job_id) AS total_jobs,
+          SUM(CASE WHEN COALESCE(tpj.status, '') = 'DELIVERED' THEN 1 ELSE 0 END) AS delivered_jobs
+        FROM transport_plan AS tp
+        LEFT JOIN transport_plan_job AS tpj
+          ON tpj.transport_plan_id = tp.transport_plan_id
+        WHERE tp.transport_plan_id IN (${placeholders})
+          AND COALESCE(tp.status, '') <> 'CANCELLED'
+        GROUP BY tp.transport_plan_id
+      `,
+      snapshotTransportPlanIds
+    );
+
+    const completedPlanIds = (planSummaryRows || [])
+      .map(sanitizeRow)
+      .filter(row => Number(row.total_jobs || 0) > 0 && Number(row.delivered_jobs || 0) === Number(row.total_jobs || 0))
+      .map(row => Number(row.transport_plan_id))
+      .filter(Number.isFinite);
+
+    if (completedPlanIds.length) {
+      const completedPlaceholders = completedPlanIds.map(() => '?').join(',');
+      const result = await db.query(
+        `
+          UPDATE transport_plan
+          SET status = 'COMPLETED'
+          WHERE transport_plan_id IN (${completedPlaceholders})
+            AND COALESCE(status, '') NOT IN ('COMPLETED', 'CANCELLED')
+        `,
+        completedPlanIds
+      );
+
+      updatedPlanCount = Number((result && (result.affectedRows || result.affected_rows)) || 0);
+    }
+  }
+
   return {
     ...snapshot,
     updatedCount,
     updatedScmCount,
+    updatedPlanCount,
     deliveredCount: deliveredJobIds.length
   };
 }
@@ -2034,7 +2132,7 @@ module.exports = {
       const query = new URLSearchParams({
         start_date: startDate,
         end_date: endDate,
-        notice: `Delivered sync completed. Updated ${String(syncResult.updatedCount || 0)} transport row(s) and ${String(syncResult.updatedScmCount || 0)} SCM row(s).`,
+        notice: `Delivered sync completed. Updated ${String(syncResult.updatedCount || 0)} transport-job row(s), ${String(syncResult.updatedScmCount || 0)} SCM row(s), and ${String(syncResult.updatedPlanCount || 0)} transport-plan row(s).`,
         updated_count: String(syncResult.updatedCount || 0),
         delivered_count: String(syncResult.deliveredCount || 0)
       });
@@ -2124,20 +2222,37 @@ module.exports = {
 
       const insertResult = await addManualCoilReceiptMatch(transportPlanJobId, selectedReceiptRefsRaw, addManualOptions);
       if (!insertResult.inserted) {
+        let errorMessage = `Manual match failed: ${insertResult.reason}`;
+        if (insertResult.reason === 'duplicate-receipt-detail') {
+          const duplicateList = Array.isArray(insertResult.duplicates) ? insertResult.duplicates : [];
+          const duplicateText = duplicateList.length
+            ? duplicateList.map(item => {
+                const refBase = `${String(item.receipt_source || '').trim()}:${String(item.receipt_detail_id || '').trim()}`;
+                const invoicePart = item.reference_no ? ` (reference_no: ${String(item.reference_no).trim()})` : '';
+                return refBase + invoicePart;
+              }).join(', ')
+            : 'selected receipt detail';
+          errorMessage = `Manual match failed: duplicate receipt already entered for ${duplicateText}. Save cancelled.`;
+        }
+
         const errorQuery = new URLSearchParams({
           start_date: startDate,
           end_date: endDate,
-          error: `Manual match failed: ${insertResult.reason}`
+          error: errorMessage
         });
         return res.redirect(`/productionOrders/coil-receipt?${errorQuery.toString()}`);
       }
+
+      const syncResult = await applyCoilReceiptStatusSync(startDate, endDate);
 
       const query = new URLSearchParams({
         start_date: startDate,
         end_date: endDate
       });
 
-      query.set('notice', `Manual receipt matches saved (${selectedReceiptRefsRaw.length} row(s) selected).`);
+      query.set('notice', `Manual receipt matches saved (${selectedReceiptRefsRaw.length} row(s) selected). Status sync updated ${String(syncResult.updatedCount || 0)} transport-job row(s), ${String(syncResult.updatedScmCount || 0)} SCM row(s), and ${String(syncResult.updatedPlanCount || 0)} transport-plan row(s).`);
+      query.set('updated_count', String(syncResult.updatedCount || 0));
+      query.set('delivered_count', String(syncResult.deliveredCount || 0));
 
       res.redirect(`/productionOrders/coil-receipt?${query.toString()}`);
     } catch (err) {

@@ -59,7 +59,10 @@
                         <td><%= o.production_no || o.id %></td>
                         <td><%= o.production_date ? o.production_date.toISOString().slice(0,10) : '' %></td>
                         <td><%= o.status || '' %></td>
-                        <td><%= o.factory_id || '' %></td>
+                        <td>
+                            <%= o.factory_id || '' %>
+                            <span class="small"><%= o.factory_partner_id ? '(' + o.factory_partner_id + ')' : '' %></span>
+                        </td>
                         <td><%= o.product_ids || '' %></td>
                         <td><%= o.quantity != null ? o.quantity : '' %></td>
                         <td><span class="badge"><%= Number(o.completed_detail_count || 0) %>/<%= Number(o.total_detail_count || 0) %></span></td>
