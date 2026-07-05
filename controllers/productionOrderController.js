@@ -748,7 +748,9 @@ async function addManualCoilReceiptMatch(transportPlanJobId, selectedReceiptRefs
             (transport_plan_job_id, receipt_source, receipt_detail_id, product_id, match_source, match_note, matched_by, matched_at)
           VALUES (?, ?, ?, ?, 'MANUAL', ?, ?, NOW())
           ON DUPLICATE KEY UPDATE
+            transport_plan_job_id = VALUES(transport_plan_job_id),
             product_id = VALUES(product_id),
+            match_source = VALUES(match_source),
             match_note = VALUES(match_note),
             matched_by = VALUES(matched_by),
             matched_at = NOW()
