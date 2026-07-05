@@ -42,6 +42,7 @@
         table { width: 100%; border-collapse: collapse; min-width: 980px; }
         th, td { border-bottom: 1px solid var(--line); padding: 12px 10px; text-align: left; vertical-align: top; font-size: 14px; }
         th { background: #f9fafb; color: #374151; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; }
+        .manual-action-col { min-width: 420px; }
         .match-ok { color: #15803d; font-weight: 700; }
         .match-warn { color: #b45309; font-weight: 700; }
         .notice { margin: 14px 18px; border-radius: 10px; padding: 10px 12px; border: 1px solid #bbf7d0; background: #f0fdf4; color: #166534; }
@@ -83,7 +84,7 @@
     <div class="panel">
         <div class="panel-header">
             <h2>Coil Receipt Match</h2>
-            <div class="small">Source type COIL_PURCHASE only. Transport job status becomes DELIVERED only after full product_id match from coil_move_detail and coil_move_detail_f within date range.</div>
+            <div class="small">Shows PURCHASE_TRANSPORT and FACTORY_TRANSPORT SCM jobs in selected date range. DELIVERED is applied after full manual match on assigned item product IDs.</div>
         </div>
 
         <% if (noticeText) { %>
@@ -108,13 +109,13 @@
         <form class="filters" method="POST" action="/productionOrders/coil-receipt/sync" style="border-top:1px dashed var(--line);">
             <input type="hidden" name="start_date" value="<%= activeFilter.startDate || '' %>">
             <input type="hidden" name="end_date" value="<%= activeFilter.endDate || '' %>">
-            <button type="submit" class="action-btn primary">Apply DELIVERED Status From Matches</button>
-            <div class="small">This updates `transport_plan_job.status` to `DELIVERED` only for fully matched jobs.</div>
+            <button type="submit" class="action-btn primary">Apply Delivered Status</button>
+            <div class="small">This updates transport plan job status to DELIVERED and SCM job status to COMPLETED for fully matched jobs.</div>
         </form>
 
         <div class="summary">
             <div class="stat"><strong>Matched Jobs:</strong> <%= matchRows.filter(row => row.is_delivered_by_receipt).length %></div>
-            <div class="stat"><strong>Total COIL_PURCHASE Jobs:</strong> <%= matchRows.length %></div>
+            <div class="stat"><strong>Total Transport Jobs:</strong> <%= matchRows.length %></div>
             <div class="stat"><strong>Status Updated:</strong> <%= Number(syncInfo.updatedCount || 0) %></div>
             <div class="stat"><strong>Delivered Eligible:</strong> <%= Number(syncInfo.deliveredCount || 0) %></div>
         </div>
@@ -130,8 +131,7 @@
                         <th>Receipt Product IDs (Found)</th>
                         <th>Manual Match</th>
                         <th>Current Status</th>
-                        <th>Effective Status</th>
-                        <th>Manual Action</th>
+                        <th class="manual-action-col">Manual Action</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -149,7 +149,6 @@
                                 <td><%= receiptFoundList.length ? receiptFoundList.join(', ') : '-' %></td>
                                 <td><span class="<%= manualMatched > 0 ? 'match-ok' : 'match-warn' %>"><%= manualMatched %>/<%= total %></span></td>
                                 <td><%= row.transport_job_status || 'PLANNED' %></td>
-                                <td><%= row.effective_status || row.transport_job_status || 'PLANNED' %></td>
                                 <td>
                                     <% if (Array.isArray(row.receipt_options) && row.receipt_options.length) { %>
                                         <form class="manual-form" method="POST" action="/productionOrders/coil-receipt/manual-match">
@@ -162,7 +161,12 @@
                                                     <% const isManual = Array.isArray(row.manual_matched_refs) && row.manual_matched_refs.includes(receiptRef); %>
                                                     <label class="checkbox-item">
                                                         <input type="checkbox" name="selected_receipt_refs" value="<%= receiptRef %>" <%= isManual ? 'checked' : '' %>>
-                                                        <span><%= option.product_id %> (<%= option.receipt_source %> #<%= option.receipt_detail_id %>)</span>
+                                                        <span>
+                                                            item_id: <%= option.item_id || '-' %>,
+                                                            product_id: <%= option.product_id %>,
+                                                            reference_no: <%= option.reference_no || '-' %>
+                                                            (<%= option.receipt_source %> #<%= option.receipt_detail_id %>)
+                                                        </span>
                                                         <% if (isManual) { %><span class="pill manual">manual</span><% } %>
                                                     </label>
                                                 <% }) %>
@@ -177,7 +181,7 @@
                             </tr>
                         <% }) %>
                     <% } else { %>
-                        <tr><td colspan="9" class="empty">No COIL_PURCHASE transport jobs found for this date range.</td></tr>
+                        <tr><td colspan="8" class="empty">No PURCHASE_TRANSPORT or FACTORY_TRANSPORT jobs found for this date range.</td></tr>
                     <% } %>
                 </tbody>
             </table>

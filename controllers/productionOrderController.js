@@ -526,12 +526,18 @@ async function getReceiptRowsForDateRange(startDate, endDate, productIds = []) {
       SELECT
         receipt_refs.receipt_source AS receipt_source,
         receipt_refs.receipt_detail_id AS receipt_detail_id,
-        TRIM(COALESCE(po2.product_id, '')) AS product_id
+        TRIM(COALESCE(po2.product_id, '')) AS product_id,
+        TRIM(COALESCE(receipt_refs.name_id, '')) AS item_id,
+        TRIM(COALESCE(receipt_refs.invoice_num, '')) AS reference_no,
+        receipt_refs.deliver AS receipt_date
       FROM (
         SELECT
           'coil_move_detail' AS receipt_source,
           coil_move_detail_id AS receipt_detail_id,
-          po2_id
+          po2_id,
+          name_id,
+          invoice_num,
+          deliver
         FROM coil_move_detail
         WHERE po2_id IS NOT NULL
           AND deliver >= ?
@@ -542,7 +548,10 @@ async function getReceiptRowsForDateRange(startDate, endDate, productIds = []) {
         SELECT
           'coil_move_detail_f' AS receipt_source,
           coil_move_detail_id AS receipt_detail_id,
-          po2_id
+          po2_id,
+          name_id,
+          invoice_num,
+          deliver
         FROM coil_move_detail_f
         WHERE po2_id IS NOT NULL
           AND deliver >= ?
@@ -552,7 +561,7 @@ async function getReceiptRowsForDateRange(startDate, endDate, productIds = []) {
         ON po2.po2_id = receipt_refs.po2_id
       WHERE TRIM(COALESCE(po2.product_id, '')) <> ''
       ${productFilterSql}
-      ORDER BY receipt_refs.receipt_source, receipt_refs.receipt_detail_id
+      ORDER BY receipt_refs.deliver, receipt_refs.receipt_source, receipt_refs.receipt_detail_id
     `,
     params
   );
@@ -607,7 +616,7 @@ async function addManualCoilReceiptMatch(transportPlanJobId, selectedReceiptRefs
     `
       SELECT
         tpj.transport_plan_job_id,
-        sj.source_type
+        sj.job_type
       FROM transport_plan_job AS tpj
       INNER JOIN scm_job AS sj
         ON sj.scm_job_id = tpj.scm_job_id
@@ -622,8 +631,9 @@ async function addManualCoilReceiptMatch(transportPlanJobId, selectedReceiptRefs
     return { inserted: false, reason: 'job-not-found' };
   }
 
-  if (String(job.source_type || '').trim().toUpperCase() !== 'COIL_PURCHASE') {
-    return { inserted: false, reason: 'source-not-coil-purchase' };
+  const normalizedJobType = String(job.job_type || '').trim().toUpperCase();
+  if (!['PURCHASE_TRANSPORT', 'FACTORY_TRANSPORT'].includes(normalizedJobType)) {
+    return { inserted: false, reason: 'job-type-not-supported' };
   }
 
   const assignedRows = await db.query(
@@ -775,6 +785,7 @@ async function buildCoilReceiptMatchSnapshot(startDate, endDate) {
         tpj.status AS transport_job_status,
         sj.scm_job_id,
         sj.job_no,
+        sj.job_type,
         sj.source_type,
         sj.source_id,
         tpjd.scm_job_detail_id,
@@ -789,7 +800,7 @@ async function buildCoilReceiptMatchSnapshot(startDate, endDate) {
       LEFT JOIN scm_job_detail AS sjd
         ON sjd.scm_job_detail_id = tpjd.scm_job_detail_id
       WHERE tp.plan_date BETWEEN ? AND ?
-        AND UPPER(COALESCE(sj.source_type, '')) = 'COIL_PURCHASE'
+        AND UPPER(COALESCE(sj.job_type, '')) IN ('PURCHASE_TRANSPORT', 'FACTORY_TRANSPORT')
       ORDER BY tp.plan_date, tp.transport_plan_id, tpj.sequence_no, tpj.transport_plan_job_id, tpjd.scm_job_detail_id
     `,
     [startDate, endDate]
@@ -811,6 +822,7 @@ async function buildCoilReceiptMatchSnapshot(startDate, endDate) {
         transport_job_status: row.transport_job_status,
         scm_job_id: row.scm_job_id,
         job_no: row.job_no,
+        job_type: row.job_type,
         source_type: row.source_type,
         source_id: row.source_id,
         item_product_ids: []
@@ -872,12 +884,19 @@ async function buildCoilReceiptMatchSnapshot(startDate, endDate) {
 
 async function applyCoilReceiptStatusSync(startDate, endDate) {
   const snapshot = await buildCoilReceiptMatchSnapshot(startDate, endDate);
-  const deliveredJobIds = snapshot.jobs
+  const deliveredJobs = snapshot.jobs
     .filter(job => job.is_delivered_by_receipt)
-    .map(job => Number(job.transport_plan_job_id))
-    .filter(Number.isFinite);
+    .map(job => ({
+      transport_plan_job_id: Number(job.transport_plan_job_id),
+      scm_job_id: Number(job.scm_job_id)
+    }))
+    .filter(job => Number.isFinite(job.transport_plan_job_id));
+
+  const deliveredJobIds = Array.from(new Set(deliveredJobs.map(job => job.transport_plan_job_id)));
+  const deliveredScmJobIds = Array.from(new Set(deliveredJobs.map(job => job.scm_job_id).filter(Number.isFinite)));
 
   let updatedCount = 0;
+  let updatedScmCount = 0;
   if (deliveredJobIds.length) {
     const placeholders = deliveredJobIds.map(() => '?').join(',');
     const result = await db.query(
@@ -893,9 +912,26 @@ async function applyCoilReceiptStatusSync(startDate, endDate) {
     updatedCount = Number((result && (result.affectedRows || result.affected_rows)) || 0);
   }
 
+  if (deliveredScmJobIds.length) {
+    const placeholders = deliveredScmJobIds.map(() => '?').join(',');
+    const result = await db.query(
+      `
+        UPDATE scm_job
+        SET status = 'COMPLETED',
+            completed_at = COALESCE(completed_at, NOW())
+        WHERE scm_job_id IN (${placeholders})
+          AND COALESCE(status, '') <> 'COMPLETED'
+      `,
+      deliveredScmJobIds
+    );
+
+    updatedScmCount = Number((result && (result.affectedRows || result.affected_rows)) || 0);
+  }
+
   return {
     ...snapshot,
     updatedCount,
+    updatedScmCount,
     deliveredCount: deliveredJobIds.length
   };
 }
@@ -1928,7 +1964,7 @@ module.exports = {
 
       res.render('productionOrder/coilReceiptForm', {
         coilReceiptHeading: 'Coil Receipt Match Check',
-        coilReceiptDescription: 'Match transport plan item product IDs against coil_move_detail and coil_move_detail_f before delivered status is applied.',
+        coilReceiptDescription: 'Match PURCHASE_TRANSPORT and FACTORY_TRANSPORT item product IDs against coil_move_detail and coil_move_detail_f within date range before delivered status is applied.',
         filter,
         jobs: snapshot.jobs,
         notice,
@@ -1987,7 +2023,7 @@ module.exports = {
       const query = new URLSearchParams({
         start_date: startDate,
         end_date: endDate,
-        notice: `Delivered sync completed. Updated ${String(syncResult.updatedCount || 0)} row(s).`,
+        notice: `Delivered sync completed. Updated ${String(syncResult.updatedCount || 0)} transport row(s) and ${String(syncResult.updatedScmCount || 0)} SCM row(s).`,
         updated_count: String(syncResult.updatedCount || 0),
         delivered_count: String(syncResult.deliveredCount || 0)
       });
@@ -2038,7 +2074,7 @@ module.exports = {
         `
           SELECT
             tpj.transport_plan_job_id,
-            sj.source_type
+            sj.job_type
           FROM transport_plan_job AS tpj
           INNER JOIN scm_job AS sj
             ON sj.scm_job_id = tpj.scm_job_id
@@ -2058,11 +2094,12 @@ module.exports = {
         return res.redirect(`/productionOrders/coil-receipt?${missingQuery.toString()}`);
       }
 
-      if (String(job.source_type || '').trim().toUpperCase() !== 'COIL_PURCHASE') {
+      const normalizedJobType = String(job.job_type || '').trim().toUpperCase();
+      if (!['PURCHASE_TRANSPORT', 'FACTORY_TRANSPORT'].includes(normalizedJobType)) {
         const sourceQuery = new URLSearchParams({
           start_date: startDate,
           end_date: endDate,
-          error: 'Manual match failed: source type is not COIL_PURCHASE.'
+          error: 'Manual match failed: only PURCHASE_TRANSPORT or FACTORY_TRANSPORT is supported.'
         });
         return res.redirect(`/productionOrders/coil-receipt?${sourceQuery.toString()}`);
       }
