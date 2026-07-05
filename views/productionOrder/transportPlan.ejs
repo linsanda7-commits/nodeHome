@@ -178,8 +178,8 @@
                                 </td>
                                 <td><%= toDate(plan.plan_date) %></td>
                                 <td>
-                                    <div><strong>From:</strong> <%= toText(plan.start_location) %></div>
-                                    <div><strong>To:</strong> <%= toText(plan.end_location) %></div>
+                                    <div><strong>From:</strong> <%= toText(plan.start_location) %> <span class="small"><%= plan.start_location_partner_id ? '(' + toText(plan.start_location_partner_id) + ')' : '' %></span></div>
+                                    <div><strong>To:</strong> <%= toText(plan.end_location) %> <span class="small"><%= plan.end_location_partner_id ? '(' + toText(plan.end_location_partner_id) + ')' : '' %></span></div>
                                 </td>
                                 <td>
                                     <div><strong>Dispatch:</strong> <%= toText(plan.departure_time ? new Date(plan.departure_time).toISOString().slice(0,16).replace('T',' ') : '') %></div>
@@ -285,8 +285,8 @@
         summary.innerHTML = [
             ['Plan No', plan.plan_no || planId],
             ['Plan Date', plan.plan_date ? String(plan.plan_date).slice(0, 10) : ''],
-            ['Start Location', plan.start_location || ''],
-            ['End Location', plan.end_location || ''],
+            ['Start Location', (plan.start_location || '') + (plan.start_location_partner_id ? ' (' + plan.start_location_partner_id + ')' : '')],
+            ['End Location', (plan.end_location || '') + (plan.end_location_partner_id ? ' (' + plan.end_location_partner_id + ')' : '')],
             ['Dispatch', plan.departure_time ? String(plan.departure_time).slice(0, 16).replace('T', ' ') : ''],
             ['Est. Return', plan.estimated_return_time ? String(plan.estimated_return_time).slice(0, 16).replace('T', ' ') : ''],
             ['Created By', plan.created_by || ''],

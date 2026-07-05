@@ -357,7 +357,7 @@ async function getTransportPlanJobDetailLookup(jobOptions = [], excludedTranspor
   return lookup;
 }
 
-async function persistTransportPlan(reqBody, transportPlanId = null) {
+async function persistTransportPlan(reqBody, transportPlanId = null, currentUsername = null) {
   const {
     plan_no,
     truck_id,
@@ -378,6 +378,7 @@ async function persistTransportPlan(reqBody, transportPlanId = null) {
   } = reqBody;
 
   const normalizedPlanNo = plan_no || await getNextTransportPlanNo();
+  const normalizedCreatedBy = String(currentUsername || '').trim() || String(created_by || '').trim() || null;
   const jobs = normalizeTransportPlanJobs(scm_job_id, sequence_no, qty_assigned, job_status, detail_assignments_json);
 
   const conn = await db.getConnection();
@@ -413,7 +414,7 @@ async function persistTransportPlan(reqBody, transportPlanId = null) {
           normalizeDateTimeInput(estimated_return_time),
           status || 'PLANNED',
           remark || null,
-          created_by || null,
+          normalizedCreatedBy,
           transportPlanId
         ]
       );
@@ -437,7 +438,7 @@ async function persistTransportPlan(reqBody, transportPlanId = null) {
           normalizeDateTimeInput(estimated_return_time),
           status || 'PLANNED',
           remark || null,
-          created_by || null
+          normalizedCreatedBy
         ]
       );
 
@@ -1755,7 +1756,8 @@ module.exports = {
 
   saveTransportPlan: async (req, res) => {
     try {
-      await persistTransportPlan(req.body);
+      const currentUsername = req.session && req.session.username ? req.session.username : null;
+      await persistTransportPlan(req.body, null, currentUsername);
         res.redirect('/productionOrders/transport-plan');
     } catch (err) {
       console.error('productionOrderController saveTransportPlan error:', err);
@@ -1771,7 +1773,8 @@ module.exports = {
         return res.status(404).send('Transport plan not found');
       }
 
-      await persistTransportPlan(req.body, transportPlanId);
+      const currentUsername = req.session && req.session.username ? req.session.username : null;
+      await persistTransportPlan(req.body, transportPlanId, currentUsername);
       res.redirect('/productionOrders/transport-plan');
     } catch (err) {
       console.error('productionOrderController updateTransportPlan error:', err);
@@ -1784,22 +1787,28 @@ module.exports = {
       const filter = getTransportPlanRange(req.query);
       const plansRaw = await db.query(`
         SELECT
-          transport_plan_id,
-          plan_no,
-          truck_id,
-          driver_id,
-          plan_date,
-          start_location,
-          end_location,
-          departure_time,
-          estimated_return_time,
-          status,
-          remark,
-          created_by,
-          created_at
-        FROM transport_plan
-        WHERE plan_date BETWEEN ? AND ?
-        ORDER BY created_at DESC, transport_plan_id DESC
+          tp.transport_plan_id,
+          tp.plan_no,
+          tp.truck_id,
+          tp.driver_id,
+          tp.plan_date,
+          tp.start_location,
+          from_vendor.partner_id AS start_location_partner_id,
+          tp.end_location,
+          to_vendor.partner_id AS end_location_partner_id,
+          tp.departure_time,
+          tp.estimated_return_time,
+          tp.status,
+          tp.remark,
+          tp.created_by,
+          tp.created_at
+        FROM transport_plan AS tp
+        LEFT JOIN vendor1 AS from_vendor
+          ON from_vendor.vendor1_id = tp.start_location
+        LEFT JOIN vendor1 AS to_vendor
+          ON to_vendor.vendor1_id = tp.end_location
+        WHERE tp.plan_date BETWEEN ? AND ?
+        ORDER BY tp.created_at DESC, tp.transport_plan_id DESC
       `, [filter.startDate, filter.endDate]);
 
       const plans = (plansRaw || []).map(sanitizeRow).map(plan => ({
