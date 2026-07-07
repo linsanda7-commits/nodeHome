@@ -5,12 +5,24 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Plain Sheet Remnant Scan</title>
     <style>
-        body { font-family: Arial, sans-serif; margin: 18px; }
+        :root {
+            --bg: #22c4ec;
+            --panel: #ffffff;
+            --line: #d7dde5;
+            --register-odd: #edf7fc;
+            --register-even: #dff2fb;
+            --register-hover: #cbeafb;
+        }
+        body {
+            font-family: Arial, sans-serif;
+            margin: 18px;
+            background: linear-gradient(180deg, #eef2f7 0%, var(--bg) 100%);
+        }
         h1, h2 { margin: 6px 0; }
         .nav { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
         .nav button { border: 0; border-radius: 10px; padding: 10px 14px; cursor: pointer; background: #374151; color: #fff; }
         .nav button.primary { background: #0f766e; }
-        .panel { border: 1px solid #d8d8d8; border-radius: 6px; padding: 12px; margin-bottom: 12px; }
+        .panel { border: 1px solid var(--line); border-radius: 6px; padding: 12px; margin-bottom: 12px; background: var(--panel); }
         .msg { padding: 10px; border-radius: 4px; margin-bottom: 8px; }
         .msg.ok { background: #eaf8ea; border: 1px solid #b9e0b9; }
         .msg.err { background: #fdecec; border: 1px solid #efc0c0; }
@@ -24,6 +36,10 @@
         input[type='number'] { width: 90px; }
         .candidate-checkbox { width: 24px; height: 24px; cursor: pointer; }
         .row-actions a { margin-right: 8px; }
+        .register-panel table { background: #eef2f7; }
+        .register-panel tbody tr:nth-child(odd) { background: var(--register-odd); }
+        .register-panel tbody tr:nth-child(even) { background: var(--register-even); }
+        .register-panel tbody tr:hover { background: var(--register-hover); }
     </style>
 </head>
 <body>
@@ -66,7 +82,7 @@
         </div>
     </div>
 
-    <div class="panel">
+    <div class="panel register-panel">
         <h2>2) Register Remnants</h2>
         <form method="post" action="/plain-sheet/register">
             <input type="hidden" name="productionDate" value="<%= productionDate %>">
