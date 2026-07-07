@@ -13,7 +13,7 @@
         th, td { border:1px solid #ddd; padding:8px; text-align:left }
         th { background:#f1f1f1 }
         .small { font-size:0.9em; color:#666 }
-        .btn { padding:6px 10px; background:#28a745; color:#fff; border:none; cursor:pointer }
+        .btn { padding:6px 10px; background:#28a745; color:#fff; border:none; border-radius:8px; cursor:pointer }
         .badge { display:inline-block; min-width:34px; text-align:center; padding:3px 8px; border-radius:999px; background:#e6f4ea; color:#1e7a33; font-weight:700; font-size:12px; }
 
         /* Modal */
@@ -24,6 +24,7 @@
     </style>
 </head>
 <body>
+    <% const activeFilter = (typeof filter !== 'undefined' && filter) ? filter : {}; %>
     <div class="nav">
         <button onclick="location.href='/menu'">Home</button>
         <button class="secondary" onclick="location.href='/productionOrders/scm'">SCM Jobs</button>
@@ -36,6 +37,19 @@
 
     <h1>Production Orders</h1>
     <p class="small">List of production orders with item-level progress entry and completion actions.</p>
+
+    <form method="get" action="/productionOrders" style="margin-bottom:12px;display:flex;gap:8px;align-items:end;flex-wrap:wrap;">
+        <label class="small" style="display:flex;flex-direction:column;gap:4px;">
+            Start Date
+            <input type="date" name="start_date" value="<%= activeFilter.start_date || '' %>" style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:8px;">
+        </label>
+        <label class="small" style="display:flex;flex-direction:column;gap:4px;">
+            End Date
+            <input type="date" name="end_date" value="<%= activeFilter.end_date || '' %>" style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:8px;">
+        </label>
+        <button type="submit" class="btn" style="background:#2563eb;">Apply Filter</button>
+        <button type="button" class="btn" style="background:#374151;" onclick="location.href='/productionOrders'">Reset</button>
+    </form>
 
     <table>
         <thead>

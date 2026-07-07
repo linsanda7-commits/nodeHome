@@ -1011,6 +1011,91 @@ async function applyCoilReceiptStatusSync(startDate, endDate) {
   }
 
   if (deliveredScmJobIds.length) {
+    if (deliveredJobIds.length) {
+      const deliveredJobPlaceholders = deliveredJobIds.map(() => '?').join(',');
+      const deliveredQtyRows = await db.query(
+        `
+          SELECT
+            tpj.scm_job_id,
+            SUM(COALESCE(tpj.qty_assigned, 0)) AS qty_received
+          FROM transport_plan_job AS tpj
+          INNER JOIN transport_plan AS tp
+            ON tp.transport_plan_id = tpj.transport_plan_id
+          WHERE tpj.transport_plan_job_id IN (${deliveredJobPlaceholders})
+            AND COALESCE(tp.status, '') <> 'CANCELLED'
+            AND COALESCE(tpj.status, '') = 'DELIVERED'
+          GROUP BY tpj.scm_job_id
+        `,
+        deliveredJobIds
+      );
+
+      const deliveredQtyByJob = new Map(
+        (deliveredQtyRows || []).map(sanitizeRow).map(row => [
+          String(row.scm_job_id),
+          Number(row.qty_received || 0)
+        ])
+      );
+
+      const deliveredScmPlaceholders = deliveredScmJobIds.map(() => '?').join(',');
+      const jobDetailRows = await db.query(
+        `
+          SELECT
+            scm_job_detail_id,
+            scm_job_id,
+            qty_required,
+            qty_completed
+          FROM scm_job_detail
+          WHERE scm_job_id IN (${deliveredScmPlaceholders})
+          ORDER BY scm_job_id, scm_job_detail_id
+        `,
+        deliveredScmJobIds
+      );
+
+      const detailsByJob = new Map();
+      (jobDetailRows || []).map(sanitizeRow).forEach(row => {
+        const jobKey = String(row.scm_job_id);
+        if (!detailsByJob.has(jobKey)) detailsByJob.set(jobKey, []);
+        detailsByJob.get(jobKey).push(row);
+      });
+
+      for (const [jobKey, detailRows] of detailsByJob.entries()) {
+        const receivedTotal = Number(deliveredQtyByJob.get(jobKey) || 0);
+        if (!Number.isFinite(receivedTotal) || receivedTotal <= 0) continue;
+
+        const requiredTotal = detailRows.reduce((sum, row) => sum + Number(row.qty_required || 0), 0);
+        const currentCompletedTotal = detailRows.reduce((sum, row) => sum + Number(row.qty_completed || 0), 0);
+        const targetCompletedTotal = Math.min(requiredTotal, receivedTotal);
+
+        if (targetCompletedTotal <= currentCompletedTotal) continue;
+
+        let qtyToAdd = targetCompletedTotal - currentCompletedTotal;
+        for (const detail of detailRows) {
+          if (qtyToAdd <= 0) break;
+
+          const detailId = Number(detail.scm_job_detail_id);
+          const required = Number(detail.qty_required || 0);
+          const completed = Number(detail.qty_completed || 0);
+          if (!Number.isFinite(detailId) || required <= completed) continue;
+
+          const remainingCapacity = required - completed;
+          const addQty = Math.min(remainingCapacity, qtyToAdd);
+          if (addQty <= 0) continue;
+
+          const result = await db.query(
+            `
+              UPDATE scm_job_detail
+              SET qty_completed = LEAST(COALESCE(qty_required, 0), COALESCE(qty_completed, 0) + ?)
+              WHERE scm_job_detail_id = ?
+            `,
+            [addQty, detailId]
+          );
+
+          updatedDetailCount += Number((result && (result.affectedRows || result.affected_rows)) || 0);
+          qtyToAdd -= addQty;
+        }
+      }
+    }
+
     const placeholders = deliveredScmJobIds.map(() => '?').join(',');
     const jobSummaryRows = await db.query(
       `
@@ -1253,7 +1338,16 @@ async function getCoilMovementsInDateRange(startDate, endDate) {
 module.exports = {
   displayProductionOrders: async (req, res) => {
     try {
-      const ordersRaw = await productionOrderModel.getAllOrders();
+      let startDate = normalizeDateOnlyInput(req.query.start_date) || getRelativeDateString(-30);
+      let endDate = normalizeDateOnlyInput(req.query.end_date) || getRelativeDateString(0);
+
+      if (startDate > endDate) {
+        const swapped = startDate;
+        startDate = endDate;
+        endDate = swapped;
+      }
+
+      const ordersRaw = await productionOrderModel.getAllOrders({ startDate, endDate });
 
       const sanitizeRow = row => Object.fromEntries(
         Object.entries(row).map(([key, value]) => [
@@ -1293,7 +1387,14 @@ module.exports = {
         }
       });
 
-      res.render('productionOrder/productionOrder', { orders, detailsByOrder });
+      res.render('productionOrder/productionOrder', {
+        orders,
+        detailsByOrder,
+        filter: {
+          start_date: startDate,
+          end_date: endDate
+        }
+      });
     } catch (err) {
       console.error('productionOrderController error:', err);
       res.status(500).send('Error fetching production orders');

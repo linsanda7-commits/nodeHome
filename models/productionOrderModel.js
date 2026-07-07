@@ -2,7 +2,10 @@
 const db = require('./db');
 
 // Use existing `po2` table as production orders and `po2_detail` as details
-async function getAllOrders() {
+async function getAllOrders(filter = {}) {
+  const startDate = filter.startDate || null;
+  const endDate = filter.endDate || null;
+
   const sql = `
     SELECT
       po.production_order_id AS id,
@@ -21,10 +24,12 @@ async function getAllOrders() {
       ON CAST(factory_vendor.vendor1_id AS CHAR) = CAST(po.factory_id AS CHAR)
     LEFT JOIN production_order_detail AS pod
       ON po.production_order_id = pod.production_order_id
+    WHERE (? IS NULL OR po.planned_start_date >= ?)
+      AND (? IS NULL OR po.planned_start_date < DATE_ADD(?, INTERVAL 1 DAY))
     GROUP BY po.production_order_id, po.production_no, po.factory_id, factory_vendor.partner_id, po.planned_start_date, po.status, po.completed_detail_count, po.total_detail_count, po.remark
     ORDER BY po.production_order_id DESC
   `;
-  return await db.query(sql);
+  return await db.query(sql, [startDate, startDate, endDate, endDate]);
 }
 
 async function getDetailsByOrderIds(orderIds) {
