@@ -3,6 +3,8 @@ const router = express.Router();
 const plainSheetManagementController = require('../controllers/plainSheetManagementController');
 
 router.get('/', plainSheetManagementController.showScanRegistrationPage);
+router.get('/item-codes', plainSheetManagementController.showRemnantByItemCodePage);
+router.get('/item-codes/:itemCode', plainSheetManagementController.showRemnantItemCodeDetailsPage);
 router.post('/register', plainSheetManagementController.registerRemnants);
 
 router.get('/qc/:remnantId', plainSheetManagementController.showQcPage);

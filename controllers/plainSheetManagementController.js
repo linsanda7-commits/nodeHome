@@ -59,6 +59,52 @@ const PlainSheetManagementController = {
         }
     },
 
+    async showRemnantByItemCodePage(req, res) {
+        const message = req.query.message || null;
+        const errorMessage = req.query.error || null;
+
+        try {
+            const itemGroups = await PlainSheetManagementModel.getRemnantItemCodeGroups();
+
+            return res.render('plainSheet/remnantByItemCode', {
+                itemGroups,
+                message,
+                errorMessage
+            });
+        } catch (error) {
+            console.error('Error loading remnant item code page:', error);
+            return res.status(500).render('error', { error: 'Failed to load remnant item code page.' });
+        }
+    },
+
+    async showRemnantItemCodeDetailsPage(req, res) {
+        const itemCode = String(req.params.itemCode || '').trim();
+        const message = req.query.message || null;
+        const errorMessage = req.query.error || null;
+
+        if (!/^\d{8}$/.test(itemCode)) {
+            return res.status(400).send('itemCode must be an 8-digit value.');
+        }
+
+        try {
+            const [remnantsByItemCode, matchingOrders] = await Promise.all([
+                PlainSheetManagementModel.getRemnantsByItemCode(itemCode),
+                PlainSheetManagementModel.getMatchingCustomerOrders(itemCode)
+            ]);
+
+            return res.render('plainSheet/remnantItemCodeDetails', {
+                itemCode,
+                remnantsByItemCode,
+                matchingOrders,
+                message,
+                errorMessage
+            });
+        } catch (error) {
+            console.error('Error loading remnant item code detail page:', error);
+            return res.status(500).render('error', { error: 'Failed to load remnant item code detail page.' });
+        }
+    },
+
     async registerRemnants(req, res) {
         const productionDate = req.body.productionDate || '';
         const scanScope = req.body.scanScope || '';

@@ -129,6 +129,61 @@ const PlainSheetManagementModel = {
         return normalizeRows(rows);
     },
 
+    async getRemnantItemCodeGroups() {
+        const query = `
+            SELECT
+                r.item_code,
+                COUNT(*) AS remnant_count,
+                SUM(COALESCE(r.qty_sheet, 0)) AS total_qty_sheet,
+                SUM(COALESCE(a.allocated_qty, 0)) AS allocated_qty_sheet,
+                SUM(COALESCE(r.qty_sheet, 0) - COALESCE(a.allocated_qty, 0)) AS available_qty_sheet,
+                MIN(r.production_date) AS first_production_date,
+                MAX(r.production_date) AS last_production_date
+            FROM plain_sheet_remnant r
+            LEFT JOIN (
+                SELECT remnant_id, SUM(allocated_qty_sheet) AS allocated_qty
+                FROM plain_sheet_remnant_allocation
+                WHERE allocation_status IN ('ALLOCATED', 'CONSUMED')
+                GROUP BY remnant_id
+            ) a ON a.remnant_id = r.remnant_id
+            GROUP BY r.item_code
+            ORDER BY r.item_code
+        `;
+
+        const rows = await db.query(query);
+        return normalizeRows(rows);
+    },
+
+    async getRemnantsByItemCode(itemCode) {
+        const query = `
+            SELECT
+                r.remnant_id,
+                r.production_date,
+                r.inventory_detail_f_id,
+                r.item_code,
+                i.product_id AS source_product_id,
+                r.length_ft,
+                r.qty_sheet,
+                r.status,
+                r.remark,
+                COALESCE(a.allocated_qty, 0) AS allocated_qty,
+                (COALESCE(r.qty_sheet, 0) - COALESCE(a.allocated_qty, 0)) AS available_qty
+            FROM plain_sheet_remnant r
+            LEFT JOIN inventory_detail_f i ON i.inventory_detail_id = r.inventory_detail_f_id
+            LEFT JOIN (
+                SELECT remnant_id, SUM(allocated_qty_sheet) AS allocated_qty
+                FROM plain_sheet_remnant_allocation
+                WHERE allocation_status IN ('ALLOCATED', 'CONSUMED')
+                GROUP BY remnant_id
+            ) a ON a.remnant_id = r.remnant_id
+            WHERE r.item_code = ?
+            ORDER BY r.production_date DESC, r.remnant_id DESC
+        `;
+
+        const rows = await db.query(query, [itemCode]);
+        return normalizeRows(rows);
+    },
+
     async getSummaryByDate(productionDate) {
         const query = `
             SELECT

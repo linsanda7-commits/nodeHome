@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Plain Sheet Remnants by Item Code</title>
+    <style>
+        :root {
+            --bg: #22c4ec;
+            --panel: #ffffff;
+            --text: #1f2937;
+            --muted: #6b7280;
+            --line: #d7dde5;
+            --primary: #0f766e;
+            --accent: #2563eb;
+        }
+
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            padding: 18px;
+            font-family: Arial, Helvetica, sans-serif;
+            background: linear-gradient(180deg, #eef2f7 0%, var(--bg) 100%);
+            color: var(--text);
+        }
+
+        .shell { max-width: 1500px; margin: 0 auto; }
+        .nav { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+        .nav button { border: 0; border-radius: 10px; padding: 10px 14px; cursor: pointer; background: #374151; color: #fff; }
+        .nav button.primary { background: var(--primary); }
+
+        .panel {
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            padding: 12px;
+            margin-bottom: 12px;
+            background: var(--panel);
+            box-shadow: 0 8px 20px rgba(15, 23, 42, 0.05);
+        }
+
+        h1, h2 { margin: 6px 0; }
+        .small { font-size: 12px; color: var(--muted); }
+
+        .msg { padding: 10px; border-radius: 4px; margin-bottom: 8px; }
+        .msg.ok { background: #eaf8ea; border: 1px solid #b9e0b9; }
+        .msg.err { background: #fdecec; border: 1px solid #efc0c0; }
+
+        table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+        th, td { border: 1px solid var(--line); padding: 8px; font-size: 14px; }
+        th { background: #f1f5f9; text-align: left; }
+        tbody tr:hover { background: #f8fbff; }
+
+        a.item-link {
+            color: #0f766e;
+            font-weight: 700;
+            text-decoration: none;
+        }
+
+        a.item-link:hover { text-decoration: underline; }
+
+        .section-title {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        @media (max-width: 760px) {
+            body { padding: 12px; }
+            th, td { font-size: 12px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="shell">
+        <div class="nav">
+            <button onclick="location.href='/menu'">Home</button>
+            <button onclick="location.href='/plain-sheet'">Scan/Register</button>
+            <button class="primary" onclick="location.href='/plain-sheet/item-codes'">Remnants by Item Code</button>
+        </div>
+
+        <h1>Plain Sheet Remnants by 8-Digit Item Code</h1>
+
+        <% if (message) { %>
+            <div class="msg ok"><%= message %></div>
+        <% } %>
+        <% if (errorMessage) { %>
+            <div class="msg err"><%= errorMessage %></div>
+        <% } %>
+
+        <div class="panel">
+            <div class="section-title">
+                <h2>Item Code Groups</h2>
+                <div class="small">Grouped summary from plain_sheet_remnant by 8-digit item code.</div>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Item Code</th>
+                        <th>Remnant Count</th>
+                        <th>Total Qty</th>
+                        <th>Allocated Qty</th>
+                        <th>Available Qty</th>
+                        <th>First Date</th>
+                        <th>Last Date</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <% if (!itemGroups.length) { %>
+                        <tr>
+                            <td colspan="7">No plain sheet remnants found.</td>
+                        </tr>
+                    <% } %>
+                    <% itemGroups.forEach((g) => { %>
+                        <tr>
+                            <td>
+                                <a class="item-link" href="/plain-sheet/item-codes/<%= encodeURIComponent(g.item_code) %>"><%= g.item_code %></a>
+                            </td>
+                            <td><%= Number(g.remnant_count || 0) %></td>
+                            <td><%= Number(g.total_qty_sheet || 0) %></td>
+                            <td><%= Number(g.allocated_qty_sheet || 0) %></td>
+                            <td><%= Number(g.available_qty_sheet || 0) %></td>
+                            <td><%= g.first_production_date ? String(g.first_production_date).slice(0, 10) : '' %></td>
+                            <td><%= g.last_production_date ? String(g.last_production_date).slice(0, 10) : '' %></td>
+                        </tr>
+                    <% }) %>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</body>
+</html>

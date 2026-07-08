@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Plain Sheet Item Code Details</title>
+    <style>
+        :root {
+            --bg: #22c4ec;
+            --panel: #ffffff;
+            --text: #1f2937;
+            --muted: #6b7280;
+            --line: #d7dde5;
+            --primary: #0f766e;
+        }
+
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            padding: 18px;
+            font-family: Arial, Helvetica, sans-serif;
+            background: linear-gradient(180deg, #eef2f7 0%, var(--bg) 100%);
+            color: var(--text);
+        }
+
+        .shell { max-width: 1500px; margin: 0 auto; }
+        .nav { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+        .nav button { border: 0; border-radius: 10px; padding: 10px 14px; cursor: pointer; background: #374151; color: #fff; }
+        .nav button.primary { background: var(--primary); }
+
+        .panel {
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            padding: 12px;
+            margin-bottom: 12px;
+            background: var(--panel);
+            box-shadow: 0 8px 20px rgba(15, 23, 42, 0.05);
+        }
+
+        h1, h2 { margin: 6px 0; }
+        .small { font-size: 12px; color: var(--muted); }
+
+        .msg { padding: 10px; border-radius: 4px; margin-bottom: 8px; }
+        .msg.ok { background: #eaf8ea; border: 1px solid #b9e0b9; }
+        .msg.err { background: #fdecec; border: 1px solid #efc0c0; }
+
+        table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+        th, td { border: 1px solid var(--line); padding: 8px; font-size: 14px; }
+        th { background: #f1f5f9; text-align: left; }
+        tbody tr:hover { background: #f8fbff; }
+
+        .row-clickable { cursor: pointer; }
+        .row-clickable:hover { background: #e8f2ff; }
+
+        .section-title {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        @media (max-width: 760px) {
+            body { padding: 12px; }
+            th, td { font-size: 12px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="shell">
+        <div class="nav">
+            <button onclick="location.href='/menu'">Home</button>
+            <button onclick="location.href='/plain-sheet'">Scan/Register</button>
+            <button class="primary" onclick="location.href='/plain-sheet/item-codes'">Back to Item Codes</button>
+        </div>
+
+        <h1>Item Code Details: <%= itemCode %></h1>
+
+        <% if (message) { %>
+            <div class="msg ok"><%= message %></div>
+        <% } %>
+        <% if (errorMessage) { %>
+            <div class="msg err"><%= errorMessage %></div>
+        <% } %>
+
+        <div class="panel">
+            <div class="section-title">
+                <h2>Section 1: plain_sheet_remnant</h2>
+                <div class="small">Click a row to open matching page.</div>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Remnant ID</th>
+                        <th>Production Date</th>
+                        <th>Inventory Detail</th>
+                        <th>Source Product ID</th>
+                        <th>Length Ft</th>
+                        <th>Qty Sheet</th>
+                        <th>Allocated</th>
+                        <th>Available</th>
+                        <th>Status</th>
+                        <th>Remark</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <% if (!remnantsByItemCode.length) { %>
+                        <tr>
+                            <td colspan="10">No remnant rows for this item code.</td>
+                        </tr>
+                    <% } %>
+                    <% remnantsByItemCode.forEach((r) => { %>
+                        <tr class="row-clickable" onclick="location.href='/plain-sheet/match/<%= r.remnant_id %>'">
+                            <td><%= r.remnant_id %></td>
+                            <td><%= r.production_date ? String(r.production_date).slice(0, 10) : '' %></td>
+                            <td><%= r.inventory_detail_f_id %></td>
+                            <td><%= r.source_product_id || '' %></td>
+                            <td><%= r.length_ft %></td>
+                            <td><%= r.qty_sheet %></td>
+                            <td><%= r.allocated_qty %></td>
+                            <td><%= r.available_qty %></td>
+                            <td><%= r.status %></td>
+                            <td><%= r.remark || '' %></td>
+                        </tr>
+                    <% }) %>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="panel">
+            <div class="section-title">
+                <h2>Section 2: customer_order</h2>
+                <div class="small">Matched by full 8-digit item code.</div>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Customer Order ID</th>
+                        <th>Order Line ID</th>
+                        <th>Order Product ID</th>
+                        <th>Qty Ordered</th>
+                        <th>Due Date</th>
+                        <th>Partner</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <% if (!matchingOrders.length) { %>
+                        <tr>
+                            <td colspan="6">No customer orders for this item code.</td>
+                        </tr>
+                    <% } %>
+                    <% matchingOrders.forEach((o) => { %>
+                        <tr>
+                            <td><%= o.customer_order_id %></td>
+                            <td><%= o.customer_order_line_id %></td>
+                            <td><%= o.source_product_id || '' %></td>
+                            <td><%= o.qty_ordered %></td>
+                            <td><%= o.due_date ? String(o.due_date).slice(0, 10) : '' %></td>
+                            <td><%= o.partner_name || o.partner_id || '' %></td>
+                        </tr>
+                    <% }) %>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</body>
+</html>
